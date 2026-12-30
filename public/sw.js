@@ -1,5 +1,5 @@
-const CACHE_NAME = 'zuoying-core-mobility-v5.2';
-const TILE_CACHE = 'zuoying-tiles-v5.2';
+const CACHE_NAME = 'zuoying-core-mobility-v5.3';
+const TILE_CACHE = 'zuoying-tiles-v5.3';
 const APP_SHELL = [
   './',
   './index.html',

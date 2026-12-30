@@ -12,7 +12,7 @@
  */
 (function () {
   const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
-  const CLUSTER_ZOOM_THRESHOLD = 14.3;
+  const CLUSTER_ZOOM_THRESHOLD = 13.4;
 
   function distLocal(a, b) {
     return Math.hypot((b[0] - a[0]) * 102650, (b[1] - a[1]) * 110742);
@@ -40,7 +40,9 @@
     return coords[coords.length - 1];
   }
 
-  /** 純平面雙底圖 Inline Style（完全關閉 terrain 與 hillshade，無浮水印、零 style.json 延遲） */
+  const BOAI_BLOCK_BOUNDS = [120.2952, 22.6566, 120.3108, 22.6718]; // [minLng, minLat, maxLng, maxLat]
+
+  /** 純平面雙底圖 Inline Style（僅載入博愛±800m區塊內圖磚，區塊外以遮罩完全不顯示） */
   function createFlatInlineStyle(initialTheme) {
     const isLight = initialTheme === 'light';
     return {
@@ -50,12 +52,14 @@
           type: 'raster',
           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
+          bounds: BOAI_BLOCK_BOUNDS,
           maxzoom: 16,
         },
         'basemap-light': {
           type: 'raster',
           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
+          bounds: BOAI_BLOCK_BOUNDS,
           maxzoom: 16,
         },
       },
@@ -143,10 +147,10 @@
 
       const preset01 = this.staticGis.presets[0];
       const b = this.staticGis.bounds;
-      // 嚴格鎖定於「博愛路東西各 800m × 大順路—新莊仔路」圖幅（僅留極小邊緣供 3D 旋轉，大幅減少底圖圖磚載入量）
+      // 放寬縮小與旋轉空間（minZoom: 12.6），讓筆電／iPad／手機都能完整看見整個博愛路 ±800m × 大順—新莊仔區塊
       const maxBounds = [
-        [b.minLng - 0.0018, b.minLat - 0.0015],
-        [b.maxLng + 0.0018, b.maxLat + 0.0015],
+        [b.minLng - 0.015, b.minLat - 0.012],
+        [b.maxLng + 0.015, b.maxLat + 0.012],
       ];
 
       this.map = new window.maplibregl.Map({
@@ -156,7 +160,7 @@
         zoom: preset01.zoom,
         pitch: preset01.pitch,
         bearing: preset01.bearing,
-        minZoom: 14.1,
+        minZoom: 12.6,
         maxPitch: 68,
         maxBounds,
         antialias: window.innerWidth > 640,
@@ -166,11 +170,15 @@
 
       this.map.on('style.load', () => {
         if (this.mapReady) return;
-        this.onProgress?.(78, '載入平面底圖與三運具即時標記…');
+        this.onProgress?.(78, '載入博愛±800m 區塊底圖與三運具標記…');
+        this.addOutsideBlockMask();
         this.addBuildingLayers();
         this.addDtmContourLayer();
         this.addTransitClusterLayers();
         this.mapReady = true;
+
+        // 預設初始鏡頭自動框住整個「大順—新莊仔 × 博愛 ±800m」區塊，確保開圖即完整可見
+        this.fitWholeBlock(false);
 
         requestAnimationFrame(() => {
           const elapsedMs = Math.round(performance.now() - this.initStartMs);
@@ -203,6 +211,84 @@
       return isLight
         ? ['interpolate', ['linear'], h, 6, '#94a3b8', 24, '#64748b', 60, '#475569', 120, '#334155']
         : ['interpolate', ['linear'], h, 6, '#15253d', 24, '#1e385c', 60, '#284d7a', 120, '#336699'];
+    }
+
+    /** 反向遮罩：完全隱藏「大順路—新莊仔路 × 博愛路 ±800m」區塊以外的底圖，只顯示此核心區塊 */
+    addOutsideBlockMask() {
+      const isLight = this.theme === 'light';
+      const b = this.staticGis.bounds;
+      const outerRing = [
+        [119.5, 21.8],
+        [121.2, 21.8],
+        [121.2, 23.5],
+        [119.5, 23.5],
+        [119.5, 21.8],
+      ];
+      // 內孔（反方向繞序）露出核心區塊
+      const innerHole = [
+        [b.minLng, b.minLat],
+        [b.minLng, b.maxLat],
+        [b.maxLng, b.maxLat],
+        [b.maxLng, b.minLat],
+        [b.minLng, b.minLat],
+      ];
+
+      this.map.addSource('src-outside-mask', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'Polygon', coordinates: [outerRing, innerHole] },
+        },
+      });
+      this.map.addLayer({
+        id: 'lyr-outside-mask',
+        type: 'fill',
+        source: 'src-outside-mask',
+        paint: {
+          'fill-color': isLight ? '#e2e8f0' : '#060c16',
+          'fill-opacity': 1,
+        },
+      });
+
+      this.map.addSource('src-block-frame', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: innerHole },
+        },
+      });
+      this.map.addLayer({
+        id: 'lyr-block-frame',
+        type: 'line',
+        source: 'src-block-frame',
+        paint: {
+          'line-color': isLight ? '#0d9488' : '#2dd4bf',
+          'line-width': 2,
+          'line-opacity': 0.7,
+        },
+      });
+    }
+
+    /** 依裝置尺寸自動完整框住整個「大順路—新莊仔路 × 博愛路 ±800m」區塊 */
+    fitWholeBlock(animate = true) {
+      if (!this.map || !this.staticGis) return;
+      const b = this.staticGis.bounds;
+      const w = window.innerWidth;
+      const padding =
+        w <= 640
+          ? { top: 76, bottom: 92, left: 16, right: 16 }
+          : w <= 1024
+            ? { top: 82, bottom: 90, left: 340, right: 72 }
+            : { top: 84, bottom: 92, left: 384, right: 86 };
+      this.map.fitBounds(
+        [
+          [b.minLng, b.minLat],
+          [b.maxLng, b.maxLat],
+        ],
+        { padding, pitch: 28, bearing: 0, duration: animate ? 700 : 0 }
+      );
     }
 
     /** 僅載入 TopoExport 3D 建物（無路線線條、無等高線、無地形起伏） */
@@ -547,6 +633,12 @@
       const isLight = theme === 'light';
 
       this.map.setPaintProperty('bg-canvas', 'background-color', isLight ? '#e2e8f0' : '#060c16');
+      if (this.map.getLayer('lyr-outside-mask')) {
+        this.map.setPaintProperty('lyr-outside-mask', 'fill-color', isLight ? '#e2e8f0' : '#060c16');
+      }
+      if (this.map.getLayer('lyr-block-frame')) {
+        this.map.setPaintProperty('lyr-block-frame', 'line-color', isLight ? '#0d9488' : '#2dd4bf');
+      }
       this.map.setLayoutProperty('lyr-basemap-dark', 'visibility', isLight ? 'none' : 'visible');
       this.map.setLayoutProperty('lyr-basemap-light', 'visibility', isLight ? 'visible' : 'none');
 
@@ -621,6 +713,10 @@
 
     applyPreset(preset) {
       this.followingKey = null;
+      if (preset.id === '05') {
+        this.fitWholeBlock(true);
+        return;
+      }
       this.flyTo(preset.center[0], preset.center[1], preset.zoom, preset.pitch, preset.bearing);
     }
 

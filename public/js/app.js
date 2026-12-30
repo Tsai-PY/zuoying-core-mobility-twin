@@ -12,7 +12,7 @@
     staticGis: null,
     snapshot: null,
     mode: 'auto',
-    activePresetId: '01',
+    activePresetId: '05',
     activeTab: 'bus',
     searchQuery: '',
     selected: null,
@@ -480,7 +480,7 @@
         mapEngine?.setLayerVisibility(key, next);
       });
     });
-    els.btnResetHome.addEventListener('click', () => activatePreset('01'));
+    els.btnResetHome.addEventListener('click', () => activatePreset('05'));
     els.btnZoomIn.addEventListener('click', () => mapEngine?.zoomBy(1));
     els.btnZoomOut.addEventListener('click', () => mapEngine?.zoomBy(-1));
 
