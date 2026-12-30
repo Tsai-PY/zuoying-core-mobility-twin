@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zuoying-core-mobility-v4';
+const CACHE_NAME = 'zuoying-core-mobility-v4.1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const APP_SHELL = [
   './js/map-engine.js',
   './js/app.js',
   './data/osm-network.json',
+  './data/topoexport-buildings.geojson',
+  './data/topoexport-terrain.geojson',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',

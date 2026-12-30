@@ -161,6 +161,67 @@
       const vis = this.layers.buildings ? 'visible' : 'none';
 
       try {
+        // 0. TopoExport DXF 實測 3D 建物（0B4756 + 48503A，共 1,012 棟 Overture 2026 實測高度建物）與 Taiwan DTM 2024 地形等高線／綠地
+        if (!this.map.getSource('topoexport-terrain')) {
+          this.map.addSource('topoexport-terrain', { type: 'geojson', data: './data/topoexport-terrain.geojson' });
+          this.map.addLayer({
+            id: 'topoexport-green-fill',
+            type: 'fill',
+            source: 'topoexport-terrain',
+            filter: ['==', ['get', 'kind'], 'green'],
+            paint: { 'fill-color': isLight ? '#86efac' : '#065f46', 'fill-opacity': isLight ? 0.45 : 0.32 },
+          });
+          this.map.addLayer({
+            id: 'topoexport-dtm-contours',
+            type: 'line',
+            source: 'topoexport-terrain',
+            filter: ['==', ['get', 'kind'], 'contour'],
+            paint: {
+              'line-color': isLight ? '#0f766e' : '#38bdf8',
+              'line-width': 1.2,
+              'line-dasharray': [2, 2],
+              'line-opacity': 0.55,
+            },
+          });
+        }
+
+        if (!this.map.getSource('topoexport-buildings')) {
+          this.map.addSource('topoexport-buildings', { type: 'geojson', data: './data/topoexport-buildings.geojson' });
+          const tpxH = ['coalesce', ['get', 'h'], 12];
+          const tpxColor = isLight
+            ? ['interpolate', ['linear'], tpxH, 6, '#cbd5e1', 30, '#94a3b8', 80, '#475569', 140, '#334155']
+            : ['interpolate', ['linear'], tpxH, 6, '#172a45', 30, '#22446e', 80, '#2e6196', 140, '#38bdf8'];
+
+          this.map.addLayer({
+            id: 'topoexport-buildings-tall',
+            type: 'fill-extrusion',
+            source: 'topoexport-buildings',
+            minzoom: 13.0,
+            filter: ['>=', tpxH, 24],
+            layout: { visibility: vis },
+            paint: {
+              'fill-extrusion-color': tpxColor,
+              'fill-extrusion-height': tpxH,
+              'fill-extrusion-base': 0,
+              'fill-extrusion-opacity': isLight ? 0.9 : 0.88,
+            },
+          });
+          this.map.addLayer({
+            id: 'topoexport-buildings-detail',
+            type: 'fill-extrusion',
+            source: 'topoexport-buildings',
+            minzoom: isMobile ? 15.0 : 14.3,
+            filter: isMobile ? ['all', ['>=', tpxH, 12], ['<', tpxH, 24]] : ['<', tpxH, 24],
+            layout: { visibility: vis },
+            paint: {
+              'fill-extrusion-color': tpxColor,
+              'fill-extrusion-height': tpxH,
+              'fill-extrusion-base': 0,
+              'fill-extrusion-opacity': isLight ? 0.84 : 0.8,
+            },
+          });
+        }
+
         if (!this.map.getSource('openmaptiles')) {
           this.map.addSource('openmaptiles', { type: 'vector', url: OPENFREEMAP_PLANET_URL });
         }
@@ -626,7 +687,12 @@
           bikes: ['lyr-bikes', 'lyr-bikes-cluster'],
           parking: ['lyr-parking', 'lyr-parking-cluster'],
           eta: ['lyr-eta', 'lyr-eta-cluster'],
-          buildings: ['boai-3d-buildings-tall', 'boai-3d-buildings-detail'],
+          buildings: [
+            'topoexport-buildings-tall',
+            'topoexport-buildings-detail',
+            'boai-3d-buildings-tall',
+            'boai-3d-buildings-detail',
+          ],
         };
         for (const lid of mapLayerMap[key] || []) {
           if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
