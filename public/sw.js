@@ -1,5 +1,5 @@
-const CACHE_NAME = 'zuoying-core-mobility-v4.4';
-const TILE_CACHE = 'zuoying-tiles-v4.4';
+const CACHE_NAME = 'zuoying-core-mobility-v4.5';
+const TILE_CACHE = 'zuoying-tiles-v4.5';
 const APP_SHELL = [
   './',
   './index.html',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  // 快取 Esri 底圖圖磚與 Terrarium 3D 高程圖磚，二次開圖 < 1 秒
+  // 1. Esri 底圖圖磚與 Terrarium 3D 高程圖磚：Cache First，二次開圖 < 1 秒
   if (url.hostname === 'server.arcgisonline.com' || url.hostname === 's3.amazonaws.com') {
     event.respondWith(
       caches.open(TILE_CACHE).then((cache) =>
@@ -55,25 +55,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.includes('/api/')) {
-    event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          if (res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
-          }
-          return res;
-        })
-        .catch(() => caches.match(event.request))
-    );
-    return;
-  }
-
-  if (url.origin === self.location.origin) {
+  // 2. 大型靜態 GeoJSON 與圖示：Cache First + 背景更新
+  if (url.origin === self.location.origin && (url.pathname.includes('/data/') || url.pathname.includes('/icons/'))) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
-        const networkFetch = fetch(event.request)
+        const net = fetch(event.request)
           .then((res) => {
             if (res && res.status === 200) {
               const clone = res.clone();
@@ -82,8 +68,24 @@ self.addEventListener('fetch', (event) => {
             return res;
           })
           .catch(() => cached);
-        return cached || networkFetch;
+        return cached || net;
       })
+    );
+    return;
+  }
+
+  // 3. HTML / JS / CSS / API：Network First（離線時自動降級快取，確保新版上線立即生效）
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request))
     );
   }
 });
