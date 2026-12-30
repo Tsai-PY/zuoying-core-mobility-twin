@@ -256,7 +256,7 @@
     const preset = state.staticGis?.presets.find((p) => p.id === presetId);
     if (!preset) return;
     state.activePresetId = preset.id;
-    els.modeBadgePill.textContent = `KHH-BOAI — ${preset.id} · ${mapEngine?.engine === 'google' ? 'Google Maps' : 'OSM 3D'}`;
+    els.modeBadgePill.textContent = `KHH-CORE — ${preset.id} · ${mapEngine?.engine === 'google' ? 'Google Maps' : 'TopoExport 3D'}`;
     renderPresetButtons();
     mapEngine?.applyPreset(preset);
     if (isMobile()) {
@@ -696,7 +696,7 @@
       await mapEngine?.switchEngine('maplibre');
       els.btnEngineMaplibre.classList.add('active');
       els.btnEngineGoogle.classList.remove('active');
-      els.modeBadgePill.textContent = `KHH-BOAI — ${state.activePresetId} · OSM 3D`;
+      els.modeBadgePill.textContent = `KHH-CORE — ${state.activePresetId} · TopoExport 3D`;
     });
     const applyGoogle = async () => {
       els.gmapsErrorMsg.classList.add('hidden');

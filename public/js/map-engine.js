@@ -12,7 +12,6 @@
 (function () {
   const NIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
   const DAY_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
-  const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
 
   const LEVEL_COLORS = {
     smooth: '#2dd4bf',
@@ -154,14 +153,14 @@
       });
     }
 
-    /** Stage 1: Zoom 分級細節 (LOD) 3D 建物 + 四路核心邊界 + 真實 OSM 輕軌與捷運軌道 */
+    /** Stage 1: 合併兩份 TopoExport 3D DXF 模型（0B4756 + 48503A）取代 OSM 建物擠出 + 四路邊界 + 輕軌／捷運軌道 */
     addBase3DLayers() {
       const isLight = this.theme === 'light';
       const isMobile = window.innerWidth <= 640;
       const vis = this.layers.buildings ? 'visible' : 'none';
 
       try {
-        // 0. TopoExport DXF 實測 3D 建物（0B4756 + 48503A，共 1,012 棟 Overture 2026 實測高度建物）與 Taiwan DTM 2024 地形等高線／綠地
+        // 1. TopoExport DXF 地形圖層（地政司 Taiwan DTM 2024 5m 等高線 + 公園綠地）
         if (!this.map.getSource('topoexport-terrain')) {
           this.map.addSource('topoexport-terrain', { type: 'geojson', data: './data/topoexport-terrain.geojson' });
           this.map.addLayer({
@@ -169,7 +168,7 @@
             type: 'fill',
             source: 'topoexport-terrain',
             filter: ['==', ['get', 'kind'], 'green'],
-            paint: { 'fill-color': isLight ? '#86efac' : '#065f46', 'fill-opacity': isLight ? 0.45 : 0.32 },
+            paint: { 'fill-color': isLight ? '#86efac' : '#065f46', 'fill-opacity': isLight ? 0.5 : 0.36 },
           });
           this.map.addLayer({
             id: 'topoexport-dtm-contours',
@@ -178,20 +177,22 @@
             filter: ['==', ['get', 'kind'], 'contour'],
             paint: {
               'line-color': isLight ? '#0f766e' : '#38bdf8',
-              'line-width': 1.2,
+              'line-width': 1.4,
               'line-dasharray': [2, 2],
-              'line-opacity': 0.55,
+              'line-opacity': 0.65,
             },
           });
         }
 
+        // 2. TopoExport DXF 合併 3D 建物圖層（0B4756 南段 + 48503A 北段，共 1,012 棟實測樓高，完全取代 OSM 向量建物擠出）
         if (!this.map.getSource('topoexport-buildings')) {
           this.map.addSource('topoexport-buildings', { type: 'geojson', data: './data/topoexport-buildings.geojson' });
           const tpxH = ['coalesce', ['get', 'h'], 12];
           const tpxColor = isLight
-            ? ['interpolate', ['linear'], tpxH, 6, '#cbd5e1', 30, '#94a3b8', 80, '#475569', 140, '#334155']
+            ? ['interpolate', ['linear'], tpxH, 6, '#cbd5e1', 30, '#94a3b8', 80, '#475569', 140, '#1e293b']
             : ['interpolate', ['linear'], tpxH, 6, '#172a45', 30, '#22446e', 80, '#2e6196', 140, '#38bdf8'];
 
+          // LOD 1（遠景即顯示）：>= 24m 高樓與地標建物
           this.map.addLayer({
             id: 'topoexport-buildings-tall',
             type: 'fill-extrusion',
@@ -203,75 +204,28 @@
               'fill-extrusion-color': tpxColor,
               'fill-extrusion-height': tpxH,
               'fill-extrusion-base': 0,
-              'fill-extrusion-opacity': isLight ? 0.9 : 0.88,
+              'fill-extrusion-opacity': isLight ? 0.92 : 0.88,
             },
           });
+
+          // LOD 2（近景展開）：中低層街區建物
           this.map.addLayer({
             id: 'topoexport-buildings-detail',
             type: 'fill-extrusion',
             source: 'topoexport-buildings',
-            minzoom: isMobile ? 15.0 : 14.3,
-            filter: isMobile ? ['all', ['>=', tpxH, 12], ['<', tpxH, 24]] : ['<', tpxH, 24],
+            minzoom: isMobile ? 14.8 : 14.0,
+            filter: isMobile ? ['all', ['>=', tpxH, 10], ['<', tpxH, 24]] : ['<', tpxH, 24],
             layout: { visibility: vis },
             paint: {
               'fill-extrusion-color': tpxColor,
               'fill-extrusion-height': tpxH,
               'fill-extrusion-base': 0,
-              'fill-extrusion-opacity': isLight ? 0.84 : 0.8,
-            },
-          });
-        }
-
-        if (!this.map.getSource('openmaptiles')) {
-          this.map.addSource('openmaptiles', { type: 'vector', url: OPENFREEMAP_PLANET_URL });
-        }
-
-        const heightExpr = ['coalesce', ['get', 'render_height'], 14];
-        const colorExpr = isLight
-          ? ['interpolate', ['linear'], heightExpr, 0, '#cbd5e1', 30, '#94a3b8', 80, '#64748b']
-          : ['interpolate', ['linear'], heightExpr, 0, '#132238', 30, '#1d385c', 80, '#2a5280'];
-
-        // LOD Layer 1（遠景即顯示）：高樓與核心地標建物 (>= 24m)
-        if (!this.map.getLayer('boai-3d-buildings-tall')) {
-          this.map.addLayer({
-            id: 'boai-3d-buildings-tall',
-            source: 'openmaptiles',
-            'source-layer': 'building',
-            type: 'fill-extrusion',
-            minzoom: 13.0,
-            filter: ['>=', heightExpr, 24],
-            layout: { visibility: vis },
-            paint: {
-              'fill-extrusion-color': colorExpr,
-              'fill-extrusion-height': heightExpr,
-              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-              'fill-extrusion-opacity': isLight ? 0.86 : 0.82,
-            },
-          });
-        }
-
-        // LOD Layer 2（近景展開）：中低層街區建物（手機自動只顯示 >=14m 降低負擔）
-        if (!this.map.getLayer('boai-3d-buildings-detail')) {
-          this.map.addLayer({
-            id: 'boai-3d-buildings-detail',
-            source: 'openmaptiles',
-            'source-layer': 'building',
-            type: 'fill-extrusion',
-            minzoom: isMobile ? 15.2 : 14.6,
-            filter: isMobile
-              ? ['all', ['>=', heightExpr, 14], ['<', heightExpr, 24]]
-              : ['<', heightExpr, 24],
-            layout: { visibility: vis },
-            paint: {
-              'fill-extrusion-color': colorExpr,
-              'fill-extrusion-height': heightExpr,
-              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-              'fill-extrusion-opacity': isLight ? 0.78 : 0.72,
+              'fill-extrusion-opacity': isLight ? 0.85 : 0.82,
             },
           });
         }
       } catch (err) {
-        console.warn('[3D Buildings LOD skipped]', err.message);
+        console.warn('[TopoExport 3D layers error]', err.message);
       }
 
       // 四路核心邊界框（大順／新莊仔／中華／自由）
@@ -690,8 +644,8 @@
           buildings: [
             'topoexport-buildings-tall',
             'topoexport-buildings-detail',
-            'boai-3d-buildings-tall',
-            'boai-3d-buildings-detail',
+            'topoexport-dtm-contours',
+            'topoexport-green-fill',
           ],
         };
         for (const lid of mapLayerMap[key] || []) {
