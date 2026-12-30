@@ -143,9 +143,10 @@
 
       const preset01 = this.staticGis.presets[0];
       const b = this.staticGis.bounds;
+      // 嚴格鎖定於「博愛路東西各 800m × 大順路—新莊仔路」圖幅（僅留極小邊緣供 3D 旋轉，大幅減少底圖圖磚載入量）
       const maxBounds = [
-        [b.minLng - 0.025, b.minLat - 0.020],
-        [b.maxLng + 0.025, b.maxLat + 0.020],
+        [b.minLng - 0.0018, b.minLat - 0.0015],
+        [b.maxLng + 0.0018, b.maxLat + 0.0015],
       ];
 
       this.map = new window.maplibregl.Map({
@@ -155,7 +156,7 @@
         zoom: preset01.zoom,
         pitch: preset01.pitch,
         bearing: preset01.bearing,
-        minZoom: 12.2,
+        minZoom: 14.1,
         maxPitch: 68,
         maxBounds,
         antialias: window.innerWidth > 640,

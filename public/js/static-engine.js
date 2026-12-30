@@ -4,8 +4,9 @@
  * 真實 OpenStreetMap 道路與輕軌軌道幾何，於瀏覽器端即時演算與後端完全一致之六大交通資料。
  */
 (function () {
-  const ORIGIN = { lng: 120.3005, lat: 22.6642 };
-  const BOUNDS = { minLng: 120.2912, maxLng: 120.3098, minLat: 22.6562, maxLat: 22.6720 };
+  const ORIGIN = { lng: 120.3030, lat: 22.6642 };
+  // 博愛二路（大順路—新莊仔路）東西兩側各 800 公尺
+  const BOUNDS = { minLng: 120.2952, maxLng: 120.3108, minLat: 22.6566, maxLat: 22.6718 };
   const M_LAT = 110742;
   const M_LNG = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180);
 
@@ -105,10 +106,8 @@
         { routeId: 'R35', routeName: '紅35', endpoints: '金獅湖站 ⇄ 捷運凹子底站', road: '博愛二路', coords: this.rBoai },
         { routeId: '301', routeName: '301', endpoints: '加昌站 ⇄ 高雄車站（博愛幹線）', road: '博愛二路', coords: this.rBoaiAlt.length >= 2 ? this.rBoaiAlt : this.rBoai },
         { routeId: '92', routeName: '92自由幹線', endpoints: '高鐵左營站 ⇄ 高雄車站', road: '自由二路', coords: this.rFree },
-        { routeId: '217', routeName: '217', endpoints: '加昌站 ⇄ 鳥松區公所（中華幹線）', road: '中華一路', coords: this.rZhong },
         { routeId: 'R36', routeName: '紅36', endpoints: '先勝路口 ⇄ 文藻外語大學', road: '裕誠路', coords: this.rYuch },
-        { routeId: '168W', routeName: '168西', endpoints: '金獅湖站 ⇄ 美術館・明誠路環狀', road: '明誠二路', coords: this.rMing2 },
-        { routeId: '168E', routeName: '168東', endpoints: '美術館 ⇄ 明誠三路・博愛路', road: '明誠三路', coords: this.rMing3 },
+        { routeId: '168W', routeName: '168西', endpoints: '金獅湖站 ⇄ 明誠路環狀', road: '明誠二路', coords: this.rMing2 },
       ].filter((r) => r.coords.length >= 2);
 
       this.vdBase = [
@@ -131,7 +130,6 @@
       ].map((d) => ({ ...d, lng: d.pos[0], lat: d.pos[1], ground: true }));
 
       this.klrtStations = [
-        { stationId: 'C22', name: '聯合醫院', lng: 120.2932, lat: 22.6594, address: '中華一路／美術館路口', firstTrain: '06:38', lastTrain: '22:38', corridor: '環狀輕軌大順／中華段' },
         { stationId: 'C23', name: '龍華國小', lng: 120.2979, lat: 22.6579, address: '大順一路／龍德路口', firstTrain: '06:40', lastTrain: '22:40', corridor: '環狀輕軌大順一路段' },
         { stationId: 'C24', name: '愛河之心', lng: 120.3029, lat: 22.6576, address: '大順一路／博愛一路口', firstTrain: '06:42', lastTrain: '22:42', corridor: '環狀輕軌・轉乘捷運紅線 R13' },
       ];
@@ -221,11 +219,11 @@
           { id: 'lm-c22', name: 'C22 聯合醫院', lng: 120.2932, lat: 22.6594 },
         ],
         presets: [
-          { id: '01', name: '漢神巨蛋', center: [120.3025, 22.6665], zoom: 16.0, pitch: 58, bearing: -16 },
-          { id: '02', name: '瑞豐夜市', center: [120.2995, 22.6656], zoom: 16.1, pitch: 56, bearing: 20 },
-          { id: '03', name: '凹子底公園', center: [120.3005, 22.6602], zoom: 15.8, pitch: 54, bearing: -24 },
-          { id: '04', name: '輕軌大順段', center: [120.2982, 22.6584], zoom: 15.6, pitch: 55, bearing: 6 },
-          { id: '05', name: '核心全景', center: [120.3005, 22.6642], zoom: 14.4, pitch: 38, bearing: 0 },
+          { id: '01', name: '漢神巨蛋', center: [120.3026, 22.6665], zoom: 16.0, pitch: 52, bearing: -14 },
+          { id: '02', name: '瑞豐夜市', center: [120.2995, 22.6656], zoom: 16.1, pitch: 52, bearing: 18 },
+          { id: '03', name: '凹子底公園', center: [120.3012, 22.6602], zoom: 15.8, pitch: 50, bearing: -20 },
+          { id: '04', name: '輕軌大順段', center: [120.3012, 22.6579], zoom: 15.8, pitch: 50, bearing: 6 },
+          { id: '05', name: '博愛±800m', center: [120.3030, 22.6642], zoom: 14.5, pitch: 32, bearing: 0 },
         ],
       };
     }
@@ -250,18 +248,16 @@
       });
 
       const busSpecs = [
-        { plate: 'EAL-0812', rIdx: 0, dir: 0, phase: 0.10, base: 25 },
-        { plate: 'EAL-0835', rIdx: 0, dir: 1, phase: 0.56, base: 22 },
-        { plate: 'KKB-3018', rIdx: 1, dir: 0, phase: 0.24, base: 29 },
+        { plate: 'EAL-0812', rIdx: 0, dir: 0, phase: 0.12, base: 25 },
+        { plate: 'EAL-0835', rIdx: 0, dir: 1, phase: 0.58, base: 22 },
+        { plate: 'KKB-3018', rIdx: 1, dir: 0, phase: 0.26, base: 29 },
         { plate: 'KKB-3025', rIdx: 1, dir: 1, phase: 0.76, base: 0 },
-        { plate: 'EAL-0921', rIdx: 2, dir: 0, phase: 0.18, base: 28 },
-        { plate: 'EAL-0928', rIdx: 2, dir: 1, phase: 0.68, base: 24 },
-        { plate: 'KKB-2171', rIdx: 3, dir: 0, phase: 0.28, base: 34 },
-        { plate: 'KKB-2178', rIdx: 3, dir: 1, phase: 0.74, base: 31 },
-        { plate: 'EAL-3605', rIdx: 4, dir: 0, phase: 0.30, base: 19 },
-        { plate: 'EAL-3612', rIdx: 4, dir: 1, phase: 0.80, base: 22 },
-        { plate: 'EAL-1682', rIdx: 5, dir: 0, phase: 0.42, base: 26 },
-        { plate: 'EAL-1689', rIdx: 6, dir: 1, phase: 0.62, base: 27 },
+        { plate: 'EAL-0921', rIdx: 2, dir: 0, phase: 0.22, base: 28 },
+        { plate: 'EAL-0928', rIdx: 2, dir: 1, phase: 0.72, base: 24 },
+        { plate: 'EAL-3605', rIdx: 3, dir: 0, phase: 0.30, base: 19 },
+        { plate: 'EAL-3612', rIdx: 3, dir: 1, phase: 0.80, base: 22 },
+        { plate: 'EAL-1682', rIdx: 4, dir: 0, phase: 0.42, base: 26 },
+        { plate: 'EAL-1689', rIdx: 4, dir: 1, phase: 0.84, base: 25 },
       ];
 
       const buses = busSpecs.map((spec, idx) => {
