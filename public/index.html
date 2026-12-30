@@ -29,6 +29,7 @@
   <!-- 資源預載（極速開圖） -->
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
   <link rel="preload" as="fetch" crossorigin href="./data/osm-network.json">
+  <link rel="preload" as="fetch" crossorigin href="./data/baimo-buildings.geojson">
 
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css">
   <script src="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.js" defer></script>
@@ -185,12 +186,12 @@
           <div class="mrt-honest-note">※ 到站看板，非列車位置（TDX 不提供捷運即時列車 GPS）</div>
         </div>
 
-        <!-- 4. 進階圖層（預設全關閉，可手動開啟，不遮擋三運具標記） -->
+        <!-- 4. 進階圖層（白模 3D 建物預設開啟；路線線條預設關閉可手動開啟） -->
         <div class="dash-section">
-          <div class="optional-layers-title">進階圖層（預設關閉，可手動開啟）</div>
+          <div class="optional-layers-title">進階圖層控制</div>
           <div class="optional-chips">
-            <button type="button" id="chipBuildings" class="opt-chip" data-opt-layer="buildings">3D 建物（白模）</button>
-            <button type="button" id="chipContours" class="opt-chip" data-opt-layer="contours">DTM 等高線</button>
+            <button type="button" id="chipBuildings" class="opt-chip active" data-opt-layer="buildings">3D 建物（白模）</button>
+            <button type="button" id="chipRoutes" class="opt-chip" data-opt-layer="routes">路線線條</button>
           </div>
         </div>
       </div>
@@ -268,7 +269,7 @@
     <div class="tool-strip glass-panel" aria-label="地圖視角控制">
       <button type="button" id="btnCompass" class="tool-btn" title="正北復位" aria-label="正北復位">N</button>
       <button type="button" id="btnThemeToggle" class="tool-btn" title="日夜模式切換 (D)" aria-label="切換日夜模式">☀</button>
-      <button type="button" id="btnBuildingsToggle" class="tool-btn" title="3D 建物顯示開關（預設關閉）" aria-label="切換 3D 建物">3D</button>
+      <button type="button" id="btnBuildingsToggle" class="tool-btn active" title="3D 建物（白模）顯示開關" aria-label="切換 3D 建物">3D</button>
       <button type="button" id="btnResetHome" class="tool-btn" title="回到漢神巨蛋核心" aria-label="回到核心視角">⌂</button>
       <button type="button" id="btnZoomIn" class="tool-btn" title="放大" aria-label="放大">+</button>
       <button type="button" id="btnZoomOut" class="tool-btn" title="縮小" aria-label="縮小">−</button>
@@ -301,8 +302,8 @@
         <ul class="info-list">
           <li><strong>預設畫面</strong>：純平面 Esri 底圖 ＋ <strong>市區公車即時位置</strong> ＋ <strong>環狀輕軌即時位置（C22–C24）</strong> ＋ <strong>高雄捷運紅線 R14/R13 到站看板</strong>。</li>
           <li><strong>捷運誠實標示</strong>：TDX 未提供高雄捷運即時列車 GPS，僅於固定車站顯示雙向到站分鐘數並標示「到站看板，非列車位置」，不假裝列車移動。</li>
-          <li><strong>預設關閉圖層</strong>：地形起伏（歸零停用）、路線線條、3D 建物與 DTM 等高線皆預設關閉，不遮擋三運具標記；DTM 資料與 3D 建物開關皆保留供後續手動開啟。</li>
-          <li><strong>建物來源（僅保留白模 3D 建物）</strong>：完全採用 <strong>Baimo 2026-12-31 兩份白模 3D DXF（北段高雄巨蛋／漢神巨蛋＋南段凹子底／愛河之心，合併去重後共 3,413 個多層階 3D 建物多邊形）</strong>，已移除舊 TopoExport 與 OSM 建物避免重疊。</li>
+          <li><strong>建築白模預設開啟</strong>：開圖預設呈現輕量化 3D 白模建物（日間暖白屋頂＋立面陰影＋輪廓線；夜間降藍深石墨＋GPU 窗光點），並自動傾斜鏡頭呈現立體透視；路線線條預設關閉，可於左側「進階圖層控制」手動開啟。</li>
+          <li><strong>建物來源（僅保留白模 3D 建物）</strong>：完全採用 <strong>Baimo 2026-12-31 兩份白模 3D DXF（北段高雄巨蛋／漢神巨蛋＋南段凹子底／愛河之心，經精確多邊形萃取與 44 邊橢圓巨蛋穹頂重建，共 908 棟精細建物多邊形、233 KB）</strong>，已移除舊 TopoExport 與 OSM 建物避免重疊。</li>
         </ul>
       </section>
 

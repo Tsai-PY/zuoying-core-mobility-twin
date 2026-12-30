@@ -1,14 +1,13 @@
 /**
- * 左營核心區公共運輸即時位置系統 — v5.0 精簡三運具模式（公車 / 輕軌 / 捷運）
+ * 左營核心區公共運輸即時位置系統 — v6.0 建築白模光影 × 精簡三運具模式
  *
- * 遵循專家修正指令：
- * 1. 停用 3D terrain 與 hillshade，採用平面 Esri 底圖（無地形起伏）；保留 TopoExport 3D 建物（可開關）且標記永遠置頂不被建物遮擋。
- * 2. 開圖預設完全隱藏所有交通路線線條、路況色帶、車流 VD、YouBike、停車場、公車站牌與等高線。
- * 3. 畫面只顯示三運具標記：
- *    - 市區公車即時位置（放大顯示膠囊標記、縮小自動 GPU 叢集聚合）
- *    - 環狀輕軌即時位置（C22–C24，放大顯示膠囊標記、縮小自動叢集聚合）
- *    - 高雄捷運紅線 R14 巨蛋站 / R13 凹子底站（車站標記 + 雙向到站分鐘數，明確標示「到站看板，非列車位置」，不假裝列車移動）
- * 4. 零重載日夜切換 + 首屏極速開圖。
+ * 遵循專家白模修正指令：
+ * 1. 建築白模視覺：屋頂/立面明暗分離（高對比方向日光）、建築輪廓線、地面 AO 偏移陰影、依建物高度分層透明度。
+ * 2. 夜間降藍去飽和：改採低飽和深石墨／黑曜石色階，搭配 GPU 建築窗光點（baimo-window-lights.geojson）與微發光輪廓線。
+ * 3. 高雄巨蛋精確橢圓穹頂：採用 Half-Edge 精確多邊形與 44 邊平滑橢圓穹頂分層（baimo-buildings.geojson，僅 233 KB）。
+ * 4. 3D 建物預設開啟＋自動傾角：開圖與開啟 3D 時自動傾斜鏡頭（pitch >= 46°–50°），避免俯視扁平色塊感。
+ * 5. 柔和羽化區塊邊界：博愛路 ±800m × 大順—新莊仔區塊外緣改採多層漸層羽化遮罩，消除生硬矩形切邊。
+ * 6. 路線線條手動開關（預設關閉），移除干擾視線的 DTM 等高線按鈕（保留底層檔案）；三運具標記永遠置頂不被建物遮擋。
  */
 (function () {
   const CLUSTER_ZOOM_THRESHOLD = 13.4;
@@ -63,27 +62,37 @@
         },
       },
       light: isLight
-        ? { anchor: 'viewport', color: '#fff8eb', intensity: 0.62, position: [1.5, 210, 32] }
-        : { anchor: 'viewport', color: '#bae6fd', intensity: 0.45, position: [1.3, 195, 42] },
+        ? { anchor: 'viewport', color: '#fffbf0', intensity: 0.78, position: [1.5, 225, 28] }
+        : { anchor: 'viewport', color: '#cbd5e1', intensity: 0.42, position: [1.4, 210, 38] },
       layers: [
         {
           id: 'bg-canvas',
           type: 'background',
-          paint: { 'background-color': isLight ? '#e2e8f0' : '#060c16' },
+          paint: { 'background-color': isLight ? '#e5e9f0' : '#0b0f17' },
         },
         {
           id: 'lyr-basemap-dark',
           type: 'raster',
           source: 'basemap-dark',
           layout: { visibility: isLight ? 'none' : 'visible' },
-          paint: { 'raster-fade-duration': 100 },
+          paint: {
+            'raster-fade-duration': 100,
+            'raster-contrast': 0.16,
+            'raster-brightness-min': 0.06,
+            'raster-saturation': -0.25,
+          },
         },
         {
           id: 'lyr-basemap-light',
           type: 'raster',
           source: 'basemap-light',
           layout: { visibility: isLight ? 'visible' : 'none' },
-          paint: { 'raster-fade-duration': 100, 'raster-contrast': 0.06 },
+          paint: {
+            'raster-fade-duration': 100,
+            'raster-contrast': 0.18,
+            'raster-brightness-max': 0.96,
+            'raster-saturation': -0.15,
+          },
         },
       ],
     };
@@ -104,13 +113,13 @@
       this.followingKey = null;
       this.orbitActive = false;
 
-      // 遵循 2026-12-30 合併指令：開圖預設只顯示公車、輕軌、捷運看板；建物／等高線／路線／其他圖層預設全部關閉（保留手動開關）
+      // v6.0：三運具標記＋精細輕量白模 3D 建物預設開啟；路線線條預設關閉（可手動開啟）
       this.layers = {
         buses: true,
         lrt: true,
         mrt: true,
-        buildings: false,
-        contours: false,
+        buildings: true,
+        routes: false,
       };
 
       this.map = null;
@@ -170,8 +179,8 @@
         if (this.mapReady) return;
         this.onProgress?.(78, '載入博愛±800m 區塊底圖與三運具標記…');
         this.addOutsideBlockMask();
+        this.addRouteLayers();
         this.addBuildingLayers();
-        this.addDtmContourLayer();
         this.addTransitClusterLayers();
         this.mapReady = true;
 
@@ -204,72 +213,98 @@
       });
     }
 
-    getBuildingColors(isLight) {
+    getBuildingColors(isLight, tier = 'tall') {
       const h = ['coalesce', ['get', 'h'], 12];
+      if (tier === 'landmark') {
+        return isLight
+          ? ['interpolate', ['linear'], h, 8, '#f1f5f9', 24, '#f8fafc', 42, '#ffffff', 76, '#e2e8f0']
+          : ['interpolate', ['linear'], h, 8, '#232a36', 24, '#2d3646', 42, '#3a4659', 76, '#475569'];
+      }
+      if (tier === 'detail') {
+        return isLight
+          ? ['interpolate', ['linear'], h, 4, '#dde3ec', 14, '#e5eaf2', 23, '#edf1f7']
+          : ['interpolate', ['linear'], h, 4, '#161b24', 14, '#1c222e', 23, '#222a38'];
+      }
       return isLight
-        ? ['interpolate', ['linear'], h, 6, '#94a3b8', 24, '#64748b', 60, '#475569', 120, '#334155']
-        : ['interpolate', ['linear'], h, 6, '#15253d', 24, '#1e385c', 60, '#284d7a', 120, '#336699'];
+        ? ['interpolate', ['linear'], h, 24, '#eef2f6', 50, '#f8fafc', 120, '#e2e8f0']
+        : ['interpolate', ['linear'], h, 24, '#1e2430', 50, '#283140', 120, '#364152'];
     }
 
-    /** 反向遮罩：完全隱藏「大順路—新莊仔路 × 博愛路 ±800m」區塊以外的底圖，只顯示此核心區塊 */
+    /** 柔和羽化邊界遮罩：在博愛路 ±800m × 大順—新莊仔區塊外緣建立多層漸層過渡，消除生硬矩形切邊 */
     addOutsideBlockMask() {
       const isLight = this.theme === 'light';
+      const bgColor = isLight ? '#e5e9f0' : '#0b0f17';
       const b = this.staticGis.bounds;
-      const outerRing = [
-        [119.5, 21.8],
-        [121.2, 21.8],
-        [121.2, 23.5],
-        [119.5, 23.5],
-        [119.5, 21.8],
+      const makeRectCCW = (minLng, minLat, maxLng, maxLat) => [
+        [minLng, minLat],
+        [maxLng, minLat],
+        [maxLng, maxLat],
+        [minLng, maxLat],
+        [minLng, minLat],
       ];
-      // 內孔（反方向繞序）露出核心區塊
-      const innerHole = [
-        [b.minLng, b.minLat],
-        [b.minLng, b.maxLat],
-        [b.maxLng, b.maxLat],
-        [b.maxLng, b.minLat],
-        [b.minLng, b.minLat],
+      const makeRectCW = (minLng, minLat, maxLng, maxLat) => [
+        [minLng, minLat],
+        [minLng, maxLat],
+        [maxLng, maxLat],
+        [maxLng, minLat],
+        [minLng, minLat],
       ];
 
+      // 多層漸層羽化帶（由內向外逐步淡出至背景色，避免生硬切邊）
+      const rings = [
+        { id: 'lyr-feather-1', padIn: -0.0005, padOut: 0.0, opacity: 0.22 },
+        { id: 'lyr-feather-2', padIn: 0.0, padOut: 0.00045, opacity: 0.55 },
+        { id: 'lyr-feather-3', padIn: 0.00045, padOut: 0.00095, opacity: 0.84 },
+      ];
+      for (const r of rings) {
+        const outer = makeRectCCW(b.minLng - r.padOut, b.minLat - r.padOut, b.maxLng + r.padOut, b.maxLat + r.padOut);
+        const hole = makeRectCW(b.minLng - r.padIn, b.minLat - r.padIn, b.maxLng + r.padIn, b.maxLat + r.padIn);
+        this.map.addSource(`src-${r.id}`, {
+          type: 'geojson',
+          data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [outer, hole] } },
+        });
+        this.map.addLayer({
+          id: r.id,
+          type: 'fill',
+          source: `src-${r.id}`,
+          paint: { 'fill-color': bgColor, 'fill-opacity': r.opacity },
+        });
+      }
+
+      // 最外層完全遮罩（隱藏核心區塊外的多餘地圖）
+      const worldOuter = makeRectCCW(119.5, 21.8, 121.2, 23.5);
+      const outerHole = makeRectCW(b.minLng - 0.00095, b.minLat - 0.00095, b.maxLng + 0.00095, b.maxLat + 0.00095);
       this.map.addSource('src-outside-mask', {
         type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'Polygon', coordinates: [outerRing, innerHole] },
-        },
+        data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [worldOuter, outerHole] } },
       });
       this.map.addLayer({
         id: 'lyr-outside-mask',
         type: 'fill',
         source: 'src-outside-mask',
-        paint: {
-          'fill-color': isLight ? '#e2e8f0' : '#060c16',
-          'fill-opacity': 1,
-        },
+        paint: { 'fill-color': bgColor, 'fill-opacity': 1 },
       });
 
+      // 低干擾虛線範圍參考框
+      const exactFrame = makeRectCW(b.minLng, b.minLat, b.maxLng, b.maxLat);
       this.map.addSource('src-block-frame', {
         type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'LineString', coordinates: innerHole },
-        },
+        data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: exactFrame } },
       });
       this.map.addLayer({
         id: 'lyr-block-frame',
         type: 'line',
         source: 'src-block-frame',
         paint: {
-          'line-color': isLight ? '#0d9488' : '#2dd4bf',
-          'line-width': 2,
-          'line-opacity': 0.7,
+          'line-color': isLight ? '#64748b' : '#475569',
+          'line-width': 1.2,
+          'line-dasharray': [4, 3],
+          'line-opacity': 0.45,
         },
       });
     }
 
-    /** 依裝置尺寸自動完整框住整個「大順路—新莊仔路 × 博愛路 ±800m」區塊 */
+    /** 依裝置尺寸自動完整框住整個「大順路—新莊仔路 × 博愛路 ±800m」區塊，並保持 3D 立體傾角 */
     fitWholeBlock(animate = true) {
       if (!this.map || !this.staticGis) return;
       const b = this.staticGis.bounds;
@@ -285,20 +320,75 @@
           [b.minLng, b.minLat],
           [b.maxLng, b.maxLat],
         ],
-        { padding, pitch: 28, bearing: 0, duration: animate ? 700 : 0 }
+        { padding, pitch: this.layers.buildings ? 46 : 24, bearing: -8, duration: animate ? 700 : 0 }
       );
     }
 
-    /** 僅使用 Baimo (白模 2026-12-31) 兩份合併 3D 建物資料（不載入 TopoExport 與 OSM 建物） */
+    /** 真實 OSM 路線線條圖層（公車 / 環狀輕軌 / 捷運紅線；預設關閉，可由進階圖層手動開啟） */
+    addRouteLayers() {
+      const vis = this.layers.routes ? 'visible' : 'none';
+      const busFeatures = (this.staticGis.busRoutes || []).map((r) => ({
+        type: 'Feature',
+        properties: { name: r.routeName, kind: 'bus' },
+        geometry: { type: 'LineString', coordinates: r.coords },
+      }));
+      const klrtFeatures = this.staticGis.klrtTrack?.features || [];
+      const mrtFeatures = this.staticGis.mrtTrack?.features || [];
+
+      this.map.addSource('src-routes-bus', { type: 'geojson', data: { type: 'FeatureCollection', features: busFeatures } });
+      this.map.addSource('src-routes-klrt', { type: 'geojson', data: { type: 'FeatureCollection', features: klrtFeatures } });
+      this.map.addSource('src-routes-mrt', { type: 'geojson', data: { type: 'FeatureCollection', features: mrtFeatures } });
+
+      this.map.addLayer({
+        id: 'lyr-routes-bus',
+        type: 'line',
+        source: 'src-routes-bus',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#0ea5e9', 'line-width': 2.2, 'line-opacity': 0.65 },
+      });
+      this.map.addLayer({
+        id: 'lyr-routes-klrt',
+        type: 'line',
+        source: 'src-routes-klrt',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#10b981', 'line-width': 3.2, 'line-opacity': 0.85 },
+      });
+      this.map.addLayer({
+        id: 'lyr-routes-mrt',
+        type: 'line',
+        source: 'src-routes-mrt',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#f43f5e', 'line-width': 3.2, 'line-dasharray': [4, 2], 'line-opacity': 0.82 },
+      });
+    }
+
+    /** 建築白模 3D 建物圖層（AO 陰影 + 精確多邊形/巨蛋橢圓穹頂 + 建築輪廓線 + 夜間 GPU 窗光點） */
     addBuildingLayers() {
       const isLight = this.theme === 'light';
       const isMobile = window.innerWidth <= 640;
       const vis = this.layers.buildings ? 'visible' : 'none';
+      const nightLightVis = !isLight && this.layers.buildings ? 'visible' : 'none';
       const bH = ['coalesce', ['get', 'h'], 12];
 
       this.map.addSource('baimo-buildings', { type: 'geojson', data: './data/baimo-buildings.geojson' });
+      this.map.addSource('baimo-window-lights', { type: 'geojson', data: './data/baimo-window-lights.geojson' });
 
-      // 1. 高雄巨蛋／漢神巨蛋精細白模地標 (lm == 1)
+      // 0. 地面環境光遮蔽與偏移陰影 (AO / Drop Shadow)
+      this.map.addLayer({
+        id: 'baimo-ao-shadow',
+        type: 'fill',
+        source: 'baimo-buildings',
+        minzoom: 12.6,
+        layout: { visibility: vis },
+        paint: {
+          'fill-color': isLight ? '#334155' : '#000000',
+          'fill-opacity': isLight ? 0.22 : 0.48,
+          'fill-translate': [3.5, 4.5],
+          'fill-translate-anchor': 'viewport',
+        },
+      });
+
+      // 1. 高雄巨蛋橢圓穹頂／漢神巨蛋地標 (lm == 1)
       this.map.addLayer({
         id: 'baimo-buildings-landmark',
         type: 'fill-extrusion',
@@ -307,17 +397,15 @@
         filter: ['==', ['get', 'lm'], 1],
         layout: { visibility: vis },
         paint: {
-          'fill-extrusion-color': isLight
-            ? ['interpolate', ['linear'], bH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
-            : ['interpolate', ['linear'], bH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8'],
+          'fill-extrusion-color': this.getBuildingColors(isLight, 'landmark'),
           'fill-extrusion-height': bH,
           'fill-extrusion-base': 0,
           'fill-extrusion-vertical-gradient': true,
-          'fill-extrusion-opacity': isLight ? 0.94 : 0.92,
+          'fill-extrusion-opacity': isLight ? 0.96 : 0.93,
         },
       });
 
-      // 2. 周邊白模高樓 (>= 24m)
+      // 2. 周邊白模高樓 (>= 24m，高不透明度強化天際線層次)
       this.map.addLayer({
         id: 'baimo-buildings-tall',
         type: 'fill-extrusion',
@@ -326,50 +414,61 @@
         filter: ['all', ['!=', ['get', 'lm'], 1], ['>=', bH, 24]],
         layout: { visibility: vis },
         paint: {
-          'fill-extrusion-color': this.getBuildingColors(isLight),
+          'fill-extrusion-color': this.getBuildingColors(isLight, 'tall'),
           'fill-extrusion-height': bH,
           'fill-extrusion-base': 0,
           'fill-extrusion-vertical-gradient': true,
-          'fill-extrusion-opacity': isLight ? 0.88 : 0.84,
+          'fill-extrusion-opacity': isLight ? 0.92 : 0.90,
         },
       });
 
-      // 3. 周邊白模中低層街區建物 (< 24m，近景展開)
+      // 3. 周邊白模中低層街區建物 (< 24m，較低透明度讓地標與路網更易讀)
       this.map.addLayer({
         id: 'baimo-buildings-detail',
         type: 'fill-extrusion',
         source: 'baimo-buildings',
-        minzoom: isMobile ? 14.8 : 13.8,
+        minzoom: isMobile ? 14.5 : 13.4,
         filter: isMobile
           ? ['all', ['!=', ['get', 'lm'], 1], ['>=', bH, 10], ['<', bH, 24]]
           : ['all', ['!=', ['get', 'lm'], 1], ['<', bH, 24]],
         layout: { visibility: vis },
         paint: {
-          'fill-extrusion-color': this.getBuildingColors(isLight),
+          'fill-extrusion-color': this.getBuildingColors(isLight, 'detail'),
           'fill-extrusion-height': bH,
           'fill-extrusion-base': 0,
           'fill-extrusion-vertical-gradient': true,
-          'fill-extrusion-opacity': isLight ? 0.82 : 0.76,
+          'fill-extrusion-opacity': isLight ? 0.78 : 0.76,
         },
       });
-    }
 
-    /** 保留 DTM 2024 5m 等高線圖層程式與資料（預設關閉，之後可手動開啟） */
-    addDtmContourLayer() {
-      const isLight = this.theme === 'light';
-      const vis = this.layers.contours ? 'visible' : 'none';
-      this.map.addSource('topoexport-terrain', { type: 'geojson', data: './data/topoexport-terrain.geojson' });
+      // 4. 建築輪廓邊線（日間銳利建築線條；夜間微發光輪廓）
       this.map.addLayer({
-        id: 'topoexport-dtm-contours',
+        id: 'baimo-edge-lines',
         type: 'line',
-        source: 'topoexport-terrain',
-        filter: ['==', ['get', 'kind'], 'contour'],
+        source: 'baimo-buildings',
+        minzoom: 13.0,
         layout: { visibility: vis },
         paint: {
-          'line-color': isLight ? '#0f766e' : '#38bdf8',
-          'line-width': 1.8,
-          'line-dasharray': [3, 2],
-          'line-opacity': 0.85,
+          'line-color': isLight
+            ? '#64748b'
+            : ['case', ['==', ['get', 'lm'], 1], '#7dd3fc', '#64748b'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 1.15],
+          'line-opacity': isLight ? 0.42 : 0.52,
+        },
+      });
+
+      // 5. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示）
+      this.map.addLayer({
+        id: 'baimo-window-lights',
+        type: 'circle',
+        source: 'baimo-window-lights',
+        minzoom: 13.4,
+        layout: { visibility: nightLightVis },
+        paint: {
+          'circle-color': ['case', ['==', ['get', 'k'], 'c'], '#7dd3fc', '#fde68a'],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13.4, 1.3, 16.5, 2.5],
+          'circle-opacity': 0.80,
+          'circle-blur': 0.35,
         },
       });
     }
@@ -607,36 +706,50 @@
       this.theme = theme;
       if (this.engine !== 'maplibre' || !this.map || !this.mapReady) return;
       const isLight = theme === 'light';
+      const bgColor = isLight ? '#e5e9f0' : '#0b0f17';
 
-      this.map.setPaintProperty('bg-canvas', 'background-color', isLight ? '#e2e8f0' : '#060c16');
-      if (this.map.getLayer('lyr-outside-mask')) {
-        this.map.setPaintProperty('lyr-outside-mask', 'fill-color', isLight ? '#e2e8f0' : '#060c16');
+      this.map.setPaintProperty('bg-canvas', 'background-color', bgColor);
+      for (const id of ['lyr-outside-mask', 'lyr-feather-1', 'lyr-feather-2', 'lyr-feather-3']) {
+        if (this.map.getLayer(id)) this.map.setPaintProperty(id, 'fill-color', bgColor);
       }
       if (this.map.getLayer('lyr-block-frame')) {
-        this.map.setPaintProperty('lyr-block-frame', 'line-color', isLight ? '#0d9488' : '#2dd4bf');
+        this.map.setPaintProperty('lyr-block-frame', 'line-color', isLight ? '#64748b' : '#475569');
       }
       this.map.setLayoutProperty('lyr-basemap-dark', 'visibility', isLight ? 'none' : 'visible');
       this.map.setLayoutProperty('lyr-basemap-light', 'visibility', isLight ? 'visible' : 'none');
 
       this.map.setLight(
         isLight
-          ? { anchor: 'viewport', color: '#fff8eb', intensity: 0.62, position: [1.5, 210, 32] }
-          : { anchor: 'viewport', color: '#bae6fd', intensity: 0.45, position: [1.3, 195, 42] }
+          ? { anchor: 'viewport', color: '#fffbf0', intensity: 0.78, position: [1.5, 225, 28] }
+          : { anchor: 'viewport', color: '#cbd5e1', intensity: 0.42, position: [1.4, 210, 38] }
       );
 
-      const bColors = this.getBuildingColors(isLight);
-      for (const id of ['baimo-buildings-tall', 'baimo-buildings-detail']) {
-        if (this.map.getLayer(id)) this.map.setPaintProperty(id, 'fill-extrusion-color', bColors);
+      if (this.map.getLayer('baimo-ao-shadow')) {
+        this.map.setPaintProperty('baimo-ao-shadow', 'fill-color', isLight ? '#334155' : '#000000');
+        this.map.setPaintProperty('baimo-ao-shadow', 'fill-opacity', isLight ? 0.22 : 0.48);
       }
       if (this.map.getLayer('baimo-buildings-landmark')) {
-        const bH = ['coalesce', ['get', 'h'], 12];
+        this.map.setPaintProperty('baimo-buildings-landmark', 'fill-extrusion-color', this.getBuildingColors(isLight, 'landmark'));
+        this.map.setPaintProperty('baimo-buildings-landmark', 'fill-extrusion-opacity', isLight ? 0.96 : 0.93);
+      }
+      if (this.map.getLayer('baimo-buildings-tall')) {
+        this.map.setPaintProperty('baimo-buildings-tall', 'fill-extrusion-color', this.getBuildingColors(isLight, 'tall'));
+        this.map.setPaintProperty('baimo-buildings-tall', 'fill-extrusion-opacity', isLight ? 0.92 : 0.90);
+      }
+      if (this.map.getLayer('baimo-buildings-detail')) {
+        this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-color', this.getBuildingColors(isLight, 'detail'));
+        this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-opacity', isLight ? 0.78 : 0.76);
+      }
+      if (this.map.getLayer('baimo-edge-lines')) {
         this.map.setPaintProperty(
-          'baimo-buildings-landmark',
-          'fill-extrusion-color',
-          isLight
-            ? ['interpolate', ['linear'], bH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
-            : ['interpolate', ['linear'], bH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8']
+          'baimo-edge-lines',
+          'line-color',
+          isLight ? '#64748b' : ['case', ['==', ['get', 'lm'], 1], '#7dd3fc', '#64748b']
         );
+        this.map.setPaintProperty('baimo-edge-lines', 'line-opacity', isLight ? 0.42 : 0.52);
+      }
+      if (this.map.getLayer('baimo-window-lights')) {
+        this.map.setLayoutProperty('baimo-window-lights', 'visibility', !isLight && this.layers.buildings ? 'visible' : 'none');
       }
     }
 
@@ -705,12 +818,19 @@
       if (this.engine === 'maplibre' && this.map && this.mapReady) {
         const vis = visible ? 'visible' : 'none';
         if (key === 'buildings') {
-          for (const lid of ['baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail']) {
+          for (const lid of ['baimo-ao-shadow', 'baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail', 'baimo-edge-lines']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
-        } else if (key === 'contours') {
-          if (this.map.getLayer('topoexport-dtm-contours')) {
-            this.map.setLayoutProperty('topoexport-dtm-contours', 'visibility', vis);
+          if (this.map.getLayer('baimo-window-lights')) {
+            this.map.setLayoutProperty('baimo-window-lights', 'visibility', visible && this.theme !== 'light' ? 'visible' : 'none');
+          }
+          // 開啟 3D 建物時若目前為俯視角，自動傾斜至 50° 呈現立體感
+          if (visible && this.map.getPitch() < 35) {
+            this.map.easeTo({ pitch: 50, duration: 550 });
+          }
+        } else if (key === 'routes') {
+          for (const lid of ['lyr-routes-bus', 'lyr-routes-klrt', 'lyr-routes-mrt']) {
+            if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
         }
       }

@@ -501,7 +501,7 @@
       await mapEngine?.switchEngine('maplibre');
       els.btnEngineMaplibre.classList.add('active');
       els.btnEngineGoogle.classList.remove('active');
-      els.modeBadgePill.textContent = 'KHH-CORE · 平面底圖 · TopoExport 3D';
+      els.modeBadgePill.textContent = 'KHH-CORE · 白模 3D · 僅三運具';
     });
     const applyGoogle = async () => {
       els.gmapsErrorMsg.classList.add('hidden');
