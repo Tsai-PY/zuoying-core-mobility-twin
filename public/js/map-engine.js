@@ -101,12 +101,13 @@
       this.followingKey = null;
       this.orbitActive = false;
 
-      // 預設只開三運具（公車 / 輕軌 / 捷運）與 3D 建物；不顯示任何路線線條與其他雜訊圖層
+      // 遵循 2026-12-30 合併指令：開圖預設只顯示公車、輕軌、捷運看板；建物／等高線／路線／其他圖層預設全部關閉（保留手動開關）
       this.layers = {
         buses: true,
         lrt: true,
         mrt: true,
-        buildings: true,
+        buildings: false,
+        contours: false,
       };
 
       this.map = null;
@@ -164,8 +165,9 @@
 
       this.map.on('style.load', () => {
         if (this.mapReady) return;
-        this.onProgress?.(78, '載入 TopoExport 3D 建物與三運具標記…');
+        this.onProgress?.(78, '載入平面底圖與三運具即時標記…');
         this.addBuildingLayers();
+        this.addDtmContourLayer();
         this.addTransitClusterLayers();
         this.mapReady = true;
 
@@ -175,9 +177,6 @@
           this.onReady?.({ mapReadyMs: elapsedMs });
           if (this.snapshot) this.updateSnapshot(this.snapshot);
         });
-
-        const defer = window.requestIdleCallback || ((fn) => setTimeout(fn, 600));
-        defer(() => this.addDeferredOuterOsmBuildings());
       });
 
       this.map.on('move', () => {
@@ -261,7 +260,27 @@
       });
     }
 
-    /** DXF 框外延遲載入淡色 OSM 建物（不拖慢首屏） */
+    /** 保留 DTM 2024 5m 等高線圖層程式與資料（預設關閉，之後可手動開啟） */
+    addDtmContourLayer() {
+      const isLight = this.theme === 'light';
+      const vis = this.layers.contours ? 'visible' : 'none';
+      this.map.addSource('topoexport-terrain', { type: 'geojson', data: './data/topoexport-terrain.geojson' });
+      this.map.addLayer({
+        id: 'topoexport-dtm-contours',
+        type: 'line',
+        source: 'topoexport-terrain',
+        filter: ['==', ['get', 'kind'], 'contour'],
+        layout: { visibility: vis },
+        paint: {
+          'line-color': isLight ? '#0f766e' : '#38bdf8',
+          'line-width': 1.8,
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.85,
+        },
+      });
+    }
+
+    /** DXF 框外延遲載入淡色 OSM 建物（僅在使用者手動開啟 3D 建物時掛載，完全不拖慢首屏） */
     addDeferredOuterOsmBuildings() {
       if (!this.map || this.outerOsmAdded) return;
       this.outerOsmAdded = true;
@@ -606,10 +625,17 @@
 
     setLayerVisibility(key, visible) {
       this.layers[key] = visible;
-      if (this.engine === 'maplibre' && this.map && this.mapReady && key === 'buildings') {
+      if (this.engine === 'maplibre' && this.map && this.mapReady) {
         const vis = visible ? 'visible' : 'none';
-        for (const lid of ['topoexport-buildings-footprint', 'topoexport-buildings-tall', 'topoexport-buildings-detail', 'osm-outer-3d']) {
-          if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
+        if (key === 'buildings') {
+          if (visible && !this.outerOsmAdded) this.addDeferredOuterOsmBuildings();
+          for (const lid of ['topoexport-buildings-footprint', 'topoexport-buildings-tall', 'topoexport-buildings-detail', 'osm-outer-3d']) {
+            if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
+          }
+        } else if (key === 'contours') {
+          if (this.map.getLayer('topoexport-dtm-contours')) {
+            this.map.setLayoutProperty('topoexport-dtm-contours', 'visibility', vis);
+          }
         }
       }
       if (this.snapshot) this.updateSnapshot(this.snapshot);

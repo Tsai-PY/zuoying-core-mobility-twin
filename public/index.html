@@ -28,7 +28,6 @@
 
   <!-- 資源預載（極速開圖） -->
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
-  <link rel="preload" as="fetch" crossorigin href="./data/topoexport-buildings.geojson">
   <link rel="preload" as="fetch" crossorigin href="./data/osm-network.json">
 
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css">
@@ -40,7 +39,7 @@
   <script src="./js/app.js" defer></script>
 </head>
 <body>
-  <!-- 全畫面地圖容器（平面底圖，無地形起伏、無路線線條） -->
+  <!-- 全畫面地圖容器（預設純平面底圖，無地形起伏、無路線線條、建物預設關閉） -->
   <div id="mapStage" class="map-stage" aria-label="高雄市左營核心區公車、輕軌、捷運即時定位地圖">
     <div id="maplibreContainer" class="map-canvas"></div>
     <div id="googleMapContainer" class="map-canvas hidden" aria-hidden="true"></div>
@@ -51,7 +50,7 @@
     <div class="loading-card glass-panel">
       <div class="loading-spinner" aria-hidden="true"></div>
       <div class="loading-title">左營三運具即時定位載入中</div>
-      <div id="loadingStageText" class="loading-sub">載入平面底圖、3D 建物與公車／輕軌／捷運標記…</div>
+      <div id="loadingStageText" class="loading-sub">載入平面底圖與公車／輕軌／捷運標記…</div>
       <div class="loading-bar-track"><div id="loadingBarFill" class="loading-bar-fill" style="width:25%"></div></div>
     </div>
   </div>
@@ -83,17 +82,21 @@
     </div>
 
     <div class="top-actions">
-      <!-- 有 TDX 後端金鑰時可切換真即時/模擬；無金鑰或靜態頁時為明確「模擬」狀態徽章（不可誤導切換） -->
-      <button type="button" id="btnModeToggle" class="status-pill" disabled title="後端設定 TDX 金鑰後可切換真即時">
-        <span id="statusDot" class="status-dot demo"></span>
-        <span id="statusLabel">模擬模式</span>
+      <!-- 無後端 TDX 金鑰時以純狀態徽章明確標示「模擬展示」（移除無效切換按鈕）；有金鑰時才顯示切換按鈕 -->
+      <span id="demoStatusBadge" class="status-pill status-badge-static" role="status">
+        <span class="status-dot demo"></span>
+        <span>模擬展示</span>
+      </span>
+      <button type="button" id="btnModeToggle" class="status-pill hidden" title="點擊切換 TDX 真即時與模擬展示">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusLabel">TDX 真即時</span>
       </button>
       <button type="button" id="btnRefreshNow" class="icon-btn hide-mobile" title="立即重新整理資料" aria-label="立即重新整理資料">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>
         </svg>
       </button>
-      <button type="button" id="btnOpenInfo" class="icon-btn" title="資料來源與 TDX 真即時設定說明" aria-label="開啟系統說明">
+      <button type="button" id="btnOpenInfo" class="icon-btn" title="資料來源、TDX 真即時設定與建物來源說明" aria-label="開啟系統說明">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
         </svg>
@@ -106,7 +109,7 @@
     </div>
   </header>
 
-  <!-- 2. 左側精簡三運具總覽面板（只保留公車 / 輕軌 / 捷運） -->
+  <!-- 2. 左側精簡三運具總覽面板 -->
   <aside id="leftDrawer" class="left-drawer glass-panel" aria-label="左營核心三運具即時總覽與搜尋">
     <div class="drawer-handle-bar show-mobile-flex" id="mobileDrawerHandle">
       <span class="drawer-grabber" aria-hidden="true"></span>
@@ -181,6 +184,15 @@
           <div id="mrtBoardSummary" class="mrt-summary-list"></div>
           <div class="mrt-honest-note">※ 到站看板，非列車位置（TDX 不提供捷運即時列車 GPS）</div>
         </div>
+
+        <!-- 4. 進階圖層（預設全關閉，可手動開啟，不遮擋三運具標記） -->
+        <div class="dash-section">
+          <div class="optional-layers-title">進階圖層（預設關閉，可手動開啟）</div>
+          <div class="optional-chips">
+            <button type="button" id="chipBuildings" class="opt-chip" data-opt-layer="buildings">3D 建物 (DXF+OSM)</button>
+            <button type="button" id="chipContours" class="opt-chip" data-opt-layer="contours">DTM 等高線</button>
+          </div>
+        </div>
       </div>
 
       <div class="panel-footer">
@@ -241,7 +253,7 @@
     </button>
   </nav>
 
-  <!-- 4. 右下角精簡三運具圖例與工具列 -->
+  <!-- 4. 右下角精簡三運具圖例（大螢幕顯示，<=1440px 自動隱藏避免重疊）與工具列 -->
   <div class="bottom-right-stack">
     <div id="legendCard" class="legend-card glass-panel hide-mobile">
       <div class="legend-title">三運具圖例（縮小自動聚合）</div>
@@ -250,13 +262,13 @@
         <div class="legend-item"><i class="sq" style="background:var(--c-lrt)"></i>環狀輕軌（即時位置）</div>
         <div class="legend-item"><i class="sq bg-congested"></i>捷運 R14/R13（到站看板）</div>
       </div>
-      <div id="modeBadgePill" class="mode-badge">KHH-CORE · 平面底圖 · TopoExport 3D</div>
+      <div id="modeBadgePill" class="mode-badge">KHH-CORE · 平面底圖 · 僅三運具</div>
     </div>
 
     <div class="tool-strip glass-panel" aria-label="地圖視角控制">
       <button type="button" id="btnCompass" class="tool-btn" title="正北復位" aria-label="正北復位">N</button>
       <button type="button" id="btnThemeToggle" class="tool-btn" title="日夜模式切換 (D)" aria-label="切換日夜模式">☀</button>
-      <button type="button" id="btnBuildingsToggle" class="tool-btn active" title="3D 建物顯示開關" aria-label="切換 3D 建物">3D</button>
+      <button type="button" id="btnBuildingsToggle" class="tool-btn" title="3D 建物顯示開關（預設關閉）" aria-label="切換 3D 建物">3D</button>
       <button type="button" id="btnResetHome" class="tool-btn" title="回到漢神巨蛋核心" aria-label="回到核心視角">⌂</button>
       <button type="button" id="btnZoomIn" class="tool-btn" title="放大" aria-label="放大">+</button>
       <button type="button" id="btnZoomOut" class="tool-btn" title="縮小" aria-label="縮小">−</button>
@@ -266,7 +278,7 @@
   <!-- 5. 左下角歸屬列 -->
   <div class="attribution-bar hide-mobile">
     <span id="coordReadout" class="coord-chip">核心中心 22.6642°N, 120.3005°E</span>
-    <span>交通部 TDX · TopoExport DXF (1,013棟) · Esri 底圖</span>
+    <span>交通部 TDX · 建物來源：核心 TopoExport DXF (1,013棟) / 外圍 OSM 估計 · Esri 平面底圖</span>
   </div>
 
   <!-- 6. 手機版底部快捷列 -->
@@ -280,29 +292,29 @@
   <!-- 7. 原生 Modal Dialog -->
   <dialog id="infoDialog" class="app-dialog" closedby="any" aria-labelledby="infoDialogTitle">
     <div class="dialog-header">
-      <h1 id="infoDialogTitle">系統說明與 TDX 真即時設定</h1>
+      <h1 id="infoDialogTitle">系統說明、資料來源與 TDX 設定</h1>
       <button type="button" id="btnCloseDialog" class="dialog-close-btn" aria-label="關閉視窗">×</button>
     </div>
     <div class="dialog-body">
       <section class="dialog-section">
-        <h2>只顯示三運具位置（公車 / 輕軌 / 捷運）</h2>
+        <h2>預設顯示範圍（2026-12-30 合併指令）</h2>
         <ul class="info-list">
-          <li><strong>市區公車</strong>：TDX A1 即時位置（縮小時自動聚合，放大顯示路線膠囊）。</li>
-          <li><strong>高雄環狀輕軌</strong>：TDX <code>LivePosition/KLRT</code>（C22 聯合醫院—C24 愛河之心即時列車位置）。</li>
-          <li><strong>高雄捷運紅線（R14 巨蛋 / R13 凹子底）</strong>：<strong>到站看板，非列車位置</strong>（TDX 不提供高雄捷運即時列車 GPS，僅於固定車站位置顯示雙向到站分鐘數，絕不假裝列車移動）。</li>
-          <li><strong>平面底圖與 3D 建物</strong>：已停用地形起伏與所有路線線條，確保三運具標記置頂清晰不遭遮擋。</li>
+          <li><strong>預設畫面</strong>：純平面 Esri 底圖 ＋ <strong>市區公車即時位置</strong> ＋ <strong>環狀輕軌即時位置（C22–C24）</strong> ＋ <strong>高雄捷運紅線 R14/R13 到站看板</strong>。</li>
+          <li><strong>捷運誠實標示</strong>：TDX 未提供高雄捷運即時列車 GPS，僅於固定車站顯示雙向到站分鐘數並標示「到站看板，非列車位置」，不假裝列車移動。</li>
+          <li><strong>預設關閉圖層</strong>：地形起伏（歸零停用）、路線線條、3D 建物與 DTM 等高線皆預設關閉，不遮擋三運具標記；DTM 資料與 3D 建物開關皆保留供後續手動開啟。</li>
+          <li><strong>建物高度來源與 12/31 補 DXF 規則</strong>：核心區採用合併 TopoExport DXF（1,013 棟 Overture 2026 實測樓高），框外採淡色 OSM 向量估計；後續補新 DXF 時將直接取代該區 OSM 估計建物避免雙層重疊。</li>
         </ul>
       </section>
 
       <section class="dialog-section">
-        <h2>如何啟用 TDX 真即時資料（後端代理）</h2>
-        <p>為避免 API 金鑰外洩至瀏覽器前端，TDX OAuth2 認證與快取僅執行於後端代理（<code>server.js</code> 或 Netlify Functions）。於本機 <code>.env</code> 或 Netlify 環境變數填入 <code>TDX_CLIENT_ID</code> 與 <code>TDX_CLIENT_SECRET</code> 後，系統即自動切換為「即時連線 (TDX)」並啟用切換功能；純靜態 GitHub Pages 則明確標示為「模擬模式」。</p>
+        <h2>真即時 TDX 後端代理與資安</h2>
+        <p>TDX Client ID / Secret 僅存於後端代理（<code>server.js</code> 或 Netlify Functions），絕不寫入前端程式碼、GitHub Repo 或 README。未設定後端金鑰或於 GitHub Pages 純靜態執行時，畫面明確標示「模擬展示」並移除切換按鈕。</p>
       </section>
 
       <section class="dialog-section">
         <h2>底圖引擎切換（MapLibre / Google Maps）</h2>
         <div class="engine-switch-row">
-          <button type="button" id="btnEngineMaplibre" class="engine-btn active">MapLibre（免費平面底圖 + 3D 建物）</button>
+          <button type="button" id="btnEngineMaplibre" class="engine-btn active">MapLibre（免費平面底圖）</button>
           <button type="button" id="btnEngineGoogle" class="engine-btn">Google Maps API</button>
         </div>
         <div class="gmaps-key-box">

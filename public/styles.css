@@ -216,8 +216,8 @@ body.map-booting .preset-dock {
   background: var(--surface-card); border: 1px solid var(--border-glass);
   font-size: 14px; font-weight: 600; white-space: nowrap;
 }
-.status-pill:disabled { cursor: default; opacity: 0.92; }
-.status-pill:not(:disabled):hover { border-color: var(--border-accent); }
+.status-badge-static { cursor: default; }
+.status-pill:not(.status-badge-static):hover { border-color: var(--border-accent); }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c-smooth); box-shadow: 0 0 8px var(--c-smooth); }
 .status-dot.demo { background: var(--c-moderate); box-shadow: 0 0 8px var(--c-moderate); }
 .status-dot.offline { background: var(--c-congested); box-shadow: none; }
@@ -507,6 +507,31 @@ body.map-booting .preset-dock {
   color: var(--c-moderate);
   line-height: 1.45;
 }
+.optional-layers-title {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.optional-chips {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.opt-chip {
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-glass);
+  background: var(--surface-card);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.opt-chip.active {
+  border-color: var(--border-accent);
+  color: var(--c-smooth);
+  background: rgba(45, 212, 191, 0.14);
+}
 .tab-btn {
   min-height: 48px;
   padding: 0 2px;
@@ -748,8 +773,8 @@ kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border-glass
 .mob-nav-btn.primary { flex: 1.5; background: var(--c-smooth); color: #04131a; border-color: transparent; }
 .mob-nav-btn.active { border-color: var(--border-accent); color: var(--c-smooth); }
 
-/* 緊湊筆電 / iPad 橫式防重疊 */
-@media (max-width: 1260px) {
+/* 緊湊筆電 (<= 1440px) 與 iPad 橫式防重疊：隱藏右下圖例卡避免與底部預設鏡位列重疊 */
+@media (max-width: 1440px) {
   .legend-card { display: none !important; }
 }
 

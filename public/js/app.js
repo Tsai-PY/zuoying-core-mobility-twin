@@ -41,7 +41,7 @@
 
   function cacheDom() {
     const ids = [
-      'offlineBanner', 'clockDate', 'clockTime', 'btnModeToggle', 'statusDot', 'statusLabel',
+      'offlineBanner', 'clockDate', 'clockTime', 'demoStatusBadge', 'btnModeToggle', 'statusDot', 'statusLabel',
       'btnRefreshNow', 'btnOpenInfo', 'btnFullscreen', 'leftDrawer', 'mobileDrawerHandle',
       'viewOverview', 'viewSearch', 'viewDetail', 'btnCollapseLeft', 'btnExpandLeft', 'collapsedSummary',
       'kpiBusCount', 'tsBus', 'segBusMoving', 'kpiBusMoving', 'kpiBusStopped', 'kpiBusSpeed',
@@ -81,12 +81,10 @@
 
       if (state.config.googleMapsApiKey) els.gmapsKeyInput.value = state.config.googleMapsApiKey;
 
-      // 只有在後端確實具備 TDX 金鑰時，才開放切換「真即時 / 模擬」按鈕；否則為純標示徽章
+      // 僅在後端確實具備 TDX 金鑰時才顯示「真即時／模擬」切換按鈕；否則移除切換按鈕，僅呈現「模擬展示」純徽章
       const canLive = Boolean(state.config?.hasTdxCredentials);
-      els.btnModeToggle.disabled = !canLive;
-      els.btnModeToggle.title = canLive
-        ? '點擊切換 TDX 真即時與模擬資料'
-        : '目前為模擬模式（未設定後端 TDX 金鑰，點右側 ⓘ 查看啟用方式）';
+      els.demoStatusBadge.classList.toggle('hidden', canLive);
+      els.btnModeToggle.classList.toggle('hidden', !canLive);
 
       renderPresetButtons();
 
@@ -169,7 +167,7 @@
     const isLive = meta.mode === 'live';
 
     els.statusDot.className = `status-dot ${isLive ? '' : 'demo'}`;
-    els.statusLabel.textContent = isLive ? 'TDX 真即時' : '模擬（非真即時）';
+    els.statusLabel.textContent = isLive ? 'TDX 真即時' : '模擬展示';
 
     // 1. 市區公車
     els.kpiBusCount.textContent = summary.busCount;
@@ -470,7 +468,17 @@
     els.btnBuildingsToggle.addEventListener('click', () => {
       const next = !els.btnBuildingsToggle.classList.contains('active');
       els.btnBuildingsToggle.classList.toggle('active', next);
+      document.getElementById('chipBuildings')?.classList.toggle('active', next);
       mapEngine?.setLayerVisibility('buildings', next);
+    });
+    document.querySelectorAll('[data-opt-layer]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const key = chip.dataset.optLayer;
+        const next = !chip.classList.contains('active');
+        chip.classList.toggle('active', next);
+        if (key === 'buildings') els.btnBuildingsToggle.classList.toggle('active', next);
+        mapEngine?.setLayerVisibility(key, next);
+      });
     });
     els.btnResetHome.addEventListener('click', () => activatePreset('01'));
     els.btnZoomIn.addEventListener('click', () => mapEngine?.zoomBy(1));
