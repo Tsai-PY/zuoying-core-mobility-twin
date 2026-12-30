@@ -92,8 +92,8 @@ function polygonCentroid(pts) {
 
 function toWgs84(x, y, originLng, originLat) {
   return [
-    Number((originLng + x / M_LNG).toFixed(6)),
-    Number((originLat + y / M_LAT).toFixed(6)),
+    Number((originLng + x / M_LNG).toFixed(5)),
+    Number((originLat + y / M_LAT).toFixed(5)),
   ];
 }
 
@@ -172,12 +172,22 @@ function main() {
     if (!dup) mergedBuildings.push(nb);
   }
 
-  // 移除暫存 cx/cy 減小 JSON 體積
-  const cleanBuildings = mergedBuildings.map((f) => ({
-    type: 'Feature',
-    properties: { h: f.properties.height, s: f.properties.source },
-    geometry: f.geometry,
-  }));
+  // 移除暫存 cx/cy 並去重相鄰重複頂點以大幅縮小檔案體積
+  const cleanBuildings = mergedBuildings.map((f) => {
+    const rawRing = f.geometry.coordinates[0];
+    const simplified = [rawRing[0]];
+    for (let i = 1; i < rawRing.length; i++) {
+      const prev = simplified[simplified.length - 1];
+      if (rawRing[i][0] !== prev[0] || rawRing[i][1] !== prev[1]) {
+        simplified.push(rawRing[i]);
+      }
+    }
+    return {
+      type: 'Feature',
+      properties: { h: f.properties.height, s: f.properties.source },
+      geometry: { type: 'Polygon', coordinates: [simplified] },
+    };
+  });
 
   const outDir = path.join(__dirname, '..', 'public', 'data');
   fs.mkdirSync(outDir, { recursive: true });

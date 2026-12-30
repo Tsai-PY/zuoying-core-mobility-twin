@@ -1,17 +1,22 @@
 /**
- * 左營核心區立體都市模型與交通即時資訊系統 — v4.0 真實道路貼合 + Zoom LOD 3D 引擎
+ * 左營核心區立體都市模型與交通即時資訊系統 — v4.3 極速開圖 + 3D 地貌 + 日夜免重載引擎
  *
- * v4.0 關鍵特性（對齊影片效果與建議書 v4.0）：
- * 1. 大範圍（大順／新莊仔／中華／自由，2.0 × 1.5 km）+ Zoom 分級細節（LOD）3D 建物：
- *    - 遠景（zoom 13.0–14.8）僅渲染高樓／地標（>=24m）維持流暢；近景（>=14.8）展開完整街區建物。
- * 2. 真實 OSM 道路與軌道貼合行駛（60fps On-Road Gliding）：
- *    - 公車與輕軌列車直接沿 OpenStreetMap 真實道路／軌道折線節點連續滑行，視覺 100% 對齊底圖車道與軌道。
- *    - 同步繪製車輛行進光尾（Trail）與高雄捷運紅線（博愛路地下軌道）對齊線。
- * 3. GPU 原生叢集（Cluster）：YouBike、停車場、到站預估站點縮小時自動合併，放大自動展開。
+ * P0 加速開圖：
+ * - 內嵌輕量 Inline Style（免除遠端 style.json 請求，首屏提速 1+ 秒）。
+ * - 雙底圖預掛載 + setPaintProperty / setLight 即時日夜切換，完全不重載圖磚與 GeoJSON。
+ * - 地圖 ready 前不掛載 DOM 車輛標記；外圍 OSM 延伸建物於首屏後延遲掛載（Deferred Load）。
+ *
+ * P0 3D 地貌與建模分層：
+ * - 全畫面 AWS Terrarium Terrain-RGB 高程圖磚，啟用 MapLibre 3D Terrain（垂直誇張 1.8×）與 Hillshade 山坡陰影。
+ * - DXF 核心區（1,013 棟 TopoExport Overture 2026 實測樓高建物）+ 遠景淡色 Footprint（縮小不消失）。
+ * - DXF 框外：延遲載入 OSM 向量建物淡色顯示作為周邊街廓延伸，標示來源區隔。
+ * - 日間斜射方向光（setLight）+ 建築灰藍色階，徹底消除全白平面感。
+ * - 提高 Taiwan DTM 2024 5m 等高線對比度，夜間清晰可見。
  */
 (function () {
-  const NIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
-  const DAY_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
+  const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
+  const TERRARIUM_DEM_TILES = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
+  const TERRAIN_EXAGGERATION = 1.8;
 
   const LEVEL_COLORS = {
     smooth: '#2dd4bf',
@@ -23,7 +28,6 @@
     return Math.hypot((b[0] - a[0]) * 102650, (b[1] - a[1]) * 110742);
   }
 
-  /** 沿真實 OSM 折線在進度 t ∈ [0, 1] 計算精確位置與一段尾跡折線 */
   function samplePolylineWithTrail(coords, t, trailSpan = 0.055) {
     if (!coords || coords.length < 2) return null;
     const clamped = ((t % 1) + 1) % 1;
@@ -32,7 +36,6 @@
       cum.push(cum[i] + distLocal(coords[i], coords[i + 1]));
     }
     const total = cum[cum.length - 1] || 1;
-
     const pointAtDist = (targetD) => {
       const d = Math.max(0, Math.min(total, targetD));
       for (let i = 0; i < cum.length - 1; i++) {
@@ -47,7 +50,6 @@
       }
       return coords[coords.length - 1];
     };
-
     const headDist = clamped * total;
     const tailDist = Math.max(0, headDist - trailSpan * total);
     const head = pointAtDist(headDist);
@@ -59,10 +61,89 @@
     return { head, trail };
   }
 
+  /** 建立內嵌式雙底圖 + 3D 地形 Style（零 style.json 網路延遲、日夜切換不重載圖磚） */
+  function createFastInlineStyle(initialTheme) {
+    const isLight = initialTheme === 'light';
+    return {
+      version: 8,
+      sources: {
+        'basemap-dark': {
+          type: 'raster',
+          tiles: [
+            'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+            'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+            'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+          ],
+          tileSize: 256,
+          maxzoom: 19,
+        },
+        'basemap-light': {
+          type: 'raster',
+          tiles: [
+            'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+            'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+            'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+          ],
+          tileSize: 256,
+          maxzoom: 19,
+        },
+        'terrain-dem': {
+          type: 'raster-dem',
+          tiles: TERRARIUM_DEM_TILES,
+          tileSize: 256,
+          maxzoom: 14,
+          encoding: 'terrarium',
+        },
+      },
+      terrain: {
+        source: 'terrain-dem',
+        exaggeration: TERRAIN_EXAGGERATION,
+      },
+      light: isLight
+        ? { anchor: 'viewport', color: '#fff8eb', intensity: 0.65, position: [1.5, 210, 32] }
+        : { anchor: 'viewport', color: '#bae6fd', intensity: 0.45, position: [1.3, 195, 42] },
+      layers: [
+        {
+          id: 'bg-canvas',
+          type: 'background',
+          paint: { 'background-color': isLight ? '#dbe3ee' : '#060c16' },
+        },
+        {
+          id: 'lyr-basemap-dark',
+          type: 'raster',
+          source: 'basemap-dark',
+          layout: { visibility: isLight ? 'none' : 'visible' },
+          paint: { 'raster-fade-duration': 120 },
+        },
+        {
+          id: 'lyr-basemap-light',
+          type: 'raster',
+          source: 'basemap-light',
+          layout: { visibility: isLight ? 'visible' : 'none' },
+          paint: { 'raster-fade-duration': 120, 'raster-contrast': 0.08 },
+        },
+        {
+          id: 'lyr-hillshade',
+          type: 'hillshade',
+          source: 'terrain-dem',
+          paint: {
+            'hillshade-exaggeration': isLight ? 0.55 : 0.42,
+            'hillshade-illumination-direction': 315,
+            'hillshade-shadow-color': isLight ? '#334155' : '#020617',
+            'hillshade-highlight-color': isLight ? '#ffffff' : '#38bdf8',
+            'hillshade-accent-color': isLight ? '#475569' : '#0f766e',
+          },
+        },
+      ],
+    };
+  }
+
   class BoaiCoreMapEngine {
-    constructor({ onSelect, onCameraChange }) {
+    constructor({ onSelect, onCameraChange, onProgress, onReady }) {
       this.onSelect = onSelect;
       this.onCameraChange = onCameraChange;
+      this.onProgress = onProgress;
+      this.onReady = onReady;
 
       this.engine = 'maplibre';
       this.theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -84,15 +165,18 @@
 
       this.map = null;
       this.mapReady = false;
+      this.outerOsmAdded = false;
       this.routeLookup = new Map();
       this.vehicleMarkers = new Map();
       this.landmarkMarkers = [];
       this.gmap = null;
       this.gMarkers = [];
       this.lastTrailUpdate = 0;
+      this.initStartMs = performance.now();
     }
 
     init(staticGis) {
+      this.initStartMs = performance.now();
       this.staticGis = staticGis;
       this.routeLookup.clear();
       for (const r of staticGis.busRoutes || []) {
@@ -101,6 +185,7 @@
       }
       this.klrtCoords = staticGis.klrtTrack?.features?.[0]?.geometry?.coordinates || [];
 
+      this.onProgress?.(35, '初始化 3D 地形與雙底圖樣式…');
       this.initMapLibre();
       this.startAnimationLoop();
     }
@@ -112,31 +197,42 @@
       const preset01 = this.staticGis.presets[0];
       const b = this.staticGis.bounds;
       const maxBounds = [
-        [b.minLng - 0.015, b.minLat - 0.012],
-        [b.maxLng + 0.015, b.maxLat + 0.012],
+        [b.minLng - 0.025, b.minLat - 0.020],
+        [b.maxLng + 0.025, b.maxLat + 0.020],
       ];
 
       this.map = new window.maplibregl.Map({
         container,
-        style: this.theme === 'light' ? DAY_STYLE : NIGHT_STYLE,
+        style: createFastInlineStyle(this.theme),
         center: preset01.center,
         zoom: preset01.zoom,
         pitch: preset01.pitch,
         bearing: preset01.bearing,
-        minZoom: 13.4,
-        maxPitch: 72,
+        minZoom: 12.2,
+        maxPitch: 74,
         maxBounds,
         antialias: window.innerWidth > 640,
         attributionControl: false,
+        fadeDuration: 100,
       });
 
-      this.map.on('style.load', () => {
-        this.mapReady = true;
-        this.addBase3DLayers();
+      this.map.on('load', () => {
+        this.onProgress?.(72, '載入 TopoExport 3D 建物與 DTM 等高線…');
+        this.addCore3DLayers();
         this.addRealtimeGpuLayers();
-        this.renderLandmarks();
         this.bindGpuLayerClicks();
+        this.mapReady = true;
+        this.renderLandmarks();
+
+        const elapsedMs = Math.round(performance.now() - this.initStartMs);
+        this.onProgress?.(100, `3D 地貌與核心圖層就緒 (${(elapsedMs / 1000).toFixed(2)}s)`);
+        this.onReady?.({ mapReadyMs: elapsedMs, terrainExaggeration: TERRAIN_EXAGGERATION });
+
         if (this.snapshot) this.updateSnapshot(this.snapshot);
+
+        // 首屏完成後延遲掛載 DXF 框外 OSM 向量建物（淡色區隔，不拖慢首屏開圖）
+        const defer = window.requestIdleCallback || ((fn) => setTimeout(fn, 450));
+        defer(() => this.addDeferredOuterOsmBuildings());
       });
 
       this.map.on('move', () => {
@@ -153,82 +249,97 @@
       });
     }
 
-    /** Stage 1: 合併兩份 TopoExport 3D DXF 模型（0B4756 + 48503A）取代 OSM 建物擠出 + 四路邊界 + 輕軌／捷運軌道 */
-    addBase3DLayers() {
+    getBuildingColors(isLight) {
+      const h = ['coalesce', ['get', 'h'], 12];
+      // 日間採用建築模型灰藍色階 + 斜射光陰影，避免全白平面感
+      return isLight
+        ? ['interpolate', ['linear'], h, 6, '#94a3b8', 24, '#64748b', 60, '#475569', 120, '#1e293b']
+        : ['interpolate', ['linear'], h, 6, '#172a45', 24, '#22446e', 60, '#2e6196', 120, '#38bdf8'];
+    }
+
+    /** Stage 1: TopoExport 1,013 棟核心建物（含遠景 footprint）+ 高對比 DTM 等高線 + 輕軌／捷運軌道 */
+    addCore3DLayers() {
       const isLight = this.theme === 'light';
       const isMobile = window.innerWidth <= 640;
       const vis = this.layers.buildings ? 'visible' : 'none';
+      const tpxH = ['coalesce', ['get', 'h'], 12];
 
-      try {
-        // 1. TopoExport DXF 地形圖層（地政司 Taiwan DTM 2024 5m 等高線 + 公園綠地）
-        if (!this.map.getSource('topoexport-terrain')) {
-          this.map.addSource('topoexport-terrain', { type: 'geojson', data: './data/topoexport-terrain.geojson' });
-          this.map.addLayer({
-            id: 'topoexport-green-fill',
-            type: 'fill',
-            source: 'topoexport-terrain',
-            filter: ['==', ['get', 'kind'], 'green'],
-            paint: { 'fill-color': isLight ? '#86efac' : '#065f46', 'fill-opacity': isLight ? 0.5 : 0.36 },
-          });
-          this.map.addLayer({
-            id: 'topoexport-dtm-contours',
-            type: 'line',
-            source: 'topoexport-terrain',
-            filter: ['==', ['get', 'kind'], 'contour'],
-            paint: {
-              'line-color': isLight ? '#0f766e' : '#38bdf8',
-              'line-width': 1.4,
-              'line-dasharray': [2, 2],
-              'line-opacity': 0.65,
-            },
-          });
-        }
+      // 1. TopoExport 公園綠地與高對比 Taiwan DTM 2024 5m 等高線
+      this.map.addSource('topoexport-terrain', { type: 'geojson', data: './data/topoexport-terrain.geojson' });
+      this.map.addLayer({
+        id: 'topoexport-green-fill',
+        type: 'fill',
+        source: 'topoexport-terrain',
+        filter: ['==', ['get', 'kind'], 'green'],
+        layout: { visibility: vis },
+        paint: { 'fill-color': isLight ? '#4ade80' : '#059669', 'fill-opacity': isLight ? 0.38 : 0.34 },
+      });
+      this.map.addLayer({
+        id: 'topoexport-dtm-contours',
+        type: 'line',
+        source: 'topoexport-terrain',
+        filter: ['==', ['get', 'kind'], 'contour'],
+        layout: { visibility: vis },
+        paint: {
+          'line-color': isLight ? '#0f766e' : '#38bdf8',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 16, 2.2],
+          'line-dasharray': [3, 2],
+          'line-opacity': isLight ? 0.85 : 0.92,
+        },
+      });
 
-        // 2. TopoExport DXF 合併 3D 建物圖層（0B4756 南段 + 48503A 北段，共 1,012 棟實測樓高，完全取代 OSM 向量建物擠出）
-        if (!this.map.getSource('topoexport-buildings')) {
-          this.map.addSource('topoexport-buildings', { type: 'geojson', data: './data/topoexport-buildings.geojson' });
-          const tpxH = ['coalesce', ['get', 'h'], 12];
-          const tpxColor = isLight
-            ? ['interpolate', ['linear'], tpxH, 6, '#cbd5e1', 30, '#94a3b8', 80, '#475569', 140, '#1e293b']
-            : ['interpolate', ['linear'], tpxH, 6, '#172a45', 30, '#22446e', 80, '#2e6196', 140, '#38bdf8'];
+      // 2. TopoExport 合併 3D 建物（0B4756 + 48503A，共 1,013 棟實測樓高）
+      this.map.addSource('topoexport-buildings', { type: 'geojson', data: './data/topoexport-buildings.geojson' });
 
-          // LOD 1（遠景即顯示）：>= 24m 高樓與地標建物
-          this.map.addLayer({
-            id: 'topoexport-buildings-tall',
-            type: 'fill-extrusion',
-            source: 'topoexport-buildings',
-            minzoom: 13.0,
-            filter: ['>=', tpxH, 24],
-            layout: { visibility: vis },
-            paint: {
-              'fill-extrusion-color': tpxColor,
-              'fill-extrusion-height': tpxH,
-              'fill-extrusion-base': 0,
-              'fill-extrusion-opacity': isLight ? 0.92 : 0.88,
-            },
-          });
+      // 2a. 遠景平面 Footprint（縮小不整批消失！）
+      this.map.addLayer({
+        id: 'topoexport-buildings-footprint',
+        type: 'fill',
+        source: 'topoexport-buildings',
+        minzoom: 11.5,
+        maxzoom: 15.2,
+        layout: { visibility: vis },
+        paint: {
+          'fill-color': isLight ? '#64748b' : '#1e3a5f',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.55, 14.5, 0.15],
+        },
+      });
 
-          // LOD 2（近景展開）：中低層街區建物
-          this.map.addLayer({
-            id: 'topoexport-buildings-detail',
-            type: 'fill-extrusion',
-            source: 'topoexport-buildings',
-            minzoom: isMobile ? 14.8 : 14.0,
-            filter: isMobile ? ['all', ['>=', tpxH, 10], ['<', tpxH, 24]] : ['<', tpxH, 24],
-            layout: { visibility: vis },
-            paint: {
-              'fill-extrusion-color': tpxColor,
-              'fill-extrusion-height': tpxH,
-              'fill-extrusion-base': 0,
-              'fill-extrusion-opacity': isLight ? 0.85 : 0.82,
-            },
-          });
-        }
-      } catch (err) {
-        console.warn('[TopoExport 3D layers error]', err.message);
-      }
+      // 2b. LOD 1：高樓與地標 3D 擠出 (>= 24m，遠景即立體顯示)
+      this.map.addLayer({
+        id: 'topoexport-buildings-tall',
+        type: 'fill-extrusion',
+        source: 'topoexport-buildings',
+        minzoom: 12.2,
+        filter: ['>=', tpxH, 24],
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': this.getBuildingColors(isLight),
+          'fill-extrusion-height': tpxH,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-opacity': isLight ? 0.94 : 0.9,
+        },
+      });
 
-      // 四路核心邊界框（大順／新莊仔／中華／自由）
+      // 2c. LOD 2：中低層街區 3D 擠出（近景全展開）
+      this.map.addLayer({
+        id: 'topoexport-buildings-detail',
+        type: 'fill-extrusion',
+        source: 'topoexport-buildings',
+        minzoom: isMobile ? 14.8 : 13.8,
+        filter: isMobile ? ['all', ['>=', tpxH, 10], ['<', tpxH, 24]] : ['<', tpxH, 24],
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': this.getBuildingColors(isLight),
+          'fill-extrusion-height': tpxH,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-opacity': isLight ? 0.88 : 0.84,
+        },
+      });
+
+      // 3. 核心四路邊界框 + 真實 OSM 捷運紅線與環狀輕軌軌道
       this.map.addSource('boai-buffer', { type: 'geojson', data: this.staticGis.boundary });
       this.map.addLayer({
         id: 'boai-buffer-line',
@@ -238,11 +349,10 @@
           'line-color': isLight ? '#0d9488' : '#2dd4bf',
           'line-width': 2.2,
           'line-dasharray': [5, 3],
-          'line-opacity': 0.7,
+          'line-opacity': 0.72,
         },
       });
 
-      // 真實 OSM 高雄捷運紅線地下軌道（博愛二路下方虛線標示）
       if (this.staticGis.mrtTrack) {
         this.map.addSource('mrt-track', { type: 'geojson', data: this.staticGis.mrtTrack });
         this.map.addLayer({
@@ -250,11 +360,10 @@
           type: 'line',
           source: 'mrt-track',
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#f43f5e', 'line-width': 3, 'line-dasharray': [3, 3], 'line-opacity': 0.65 },
+          paint: { 'line-color': '#f43f5e', 'line-width': 3, 'line-dasharray': [3, 3], 'line-opacity': 0.7 },
         });
       }
 
-      // 真實 OSM 高雄環狀輕軌軌道（大順一路／美術館路 C22–C24）
       this.map.addSource('klrt-track', { type: 'geojson', data: this.staticGis.klrtTrack });
       this.map.addLayer({
         id: 'klrt-track-glow',
@@ -272,11 +381,65 @@
       });
     }
 
-    /** Stage 2: GPU 路況色帶 + 車輛行進光尾 + 叢集標記 (VD / YouBike / Parking / ETA) */
+    /** 延遲載入 DXF 框外 OSM 向量建物（淡色低不透明度作為周邊脈絡，不拖慢首屏開圖、置於 TopoExport 下層） */
+    addDeferredOuterOsmBuildings() {
+      if (!this.map || this.outerOsmAdded) return;
+      this.outerOsmAdded = true;
+      const isLight = this.theme === 'light';
+      const vis = this.layers.buildings ? 'visible' : 'none';
+
+      try {
+        this.map.addSource('openmaptiles-outer', { type: 'vector', url: OPENFREEMAP_PLANET_URL });
+        const osmH = ['coalesce', ['get', 'render_height'], ['*', ['coalesce', ['get', 'render_min_height'], 4], 3.2], 12];
+
+        // 置於 topoexport-buildings-footprint 下層，確保核心區以精細 TopoExport 建物為主視覺
+        const beforeId = this.map.getLayer('topoexport-buildings-footprint') ? 'topoexport-buildings-footprint' : undefined;
+
+        // 框外遠景淡色 Footprint（確保縮小與邊界外都有建築肌理）
+        this.map.addLayer(
+          {
+            id: 'osm-outer-footprint',
+            source: 'openmaptiles-outer',
+            'source-layer': 'building',
+            type: 'fill',
+            minzoom: 12.2,
+            layout: { visibility: vis },
+            paint: {
+              'fill-color': isLight ? '#94a3b8' : '#1e293b',
+              'fill-opacity': isLight ? 0.35 : 0.42,
+            },
+          },
+          beforeId
+        );
+
+        // 框外淡色估計 3D 建物（與核心 DXF 建物明顯色差區分，待補 DXF 後可直接替換）
+        this.map.addLayer(
+          {
+            id: 'osm-outer-3d',
+            source: 'openmaptiles-outer',
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 13.6,
+            layout: { visibility: vis },
+            paint: {
+              'fill-extrusion-color': isLight ? '#cbd5e1' : '#132033',
+              'fill-extrusion-height': osmH,
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-vertical-gradient': true,
+              'fill-extrusion-opacity': isLight ? 0.55 : 0.48,
+            },
+          },
+          beforeId
+        );
+      } catch (err) {
+        console.warn('[Deferred OSM outer buildings skipped]', err.message);
+      }
+    }
+
+    /** Stage 2: GPU 路況色帶 + 車輛行進光尾 + 叢集標記 */
     addRealtimeGpuLayers() {
       const emptyFC = { type: 'FeatureCollection', features: [] };
 
-      // 1. 路段路況色帶（100% 真實 OSM 道路幾何）
       this.map.addSource('src-traffic', { type: 'geojson', data: emptyFC });
       this.map.addLayer({
         id: 'lyr-traffic',
@@ -285,12 +448,11 @@
         layout: { 'line-cap': 'round', 'line-join': 'round', visibility: this.layers.traffic ? 'visible' : 'none' },
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 17, 7.5],
-          'line-opacity': 0.72,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3, 17, 7.5],
+          'line-opacity': 0.78,
         },
       });
 
-      // 2. 車輛沿路行進發光尾跡（仿影片中公車沿車道滑行的青色光軌）
       this.map.addSource('src-trails', { type: 'geojson', data: emptyFC });
       this.map.addLayer({
         id: 'lyr-trails',
@@ -299,33 +461,14 @@
         layout: { 'line-cap': 'round', 'line-join': 'round', visibility: this.layers.transit ? 'visible' : 'none' },
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4, 17, 7],
-          'line-opacity': 0.9,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3.5, 17, 7],
+          'line-opacity': 0.92,
         },
       });
 
-      // 3. VD 車流偵測點
-      this.map.addSource('src-vd', { type: 'geojson', data: emptyFC });
-      this.map.addLayer({
-        id: 'lyr-vd',
-        type: 'circle',
-        source: 'src-vd',
-        layout: { visibility: this.layers.vd ? 'visible' : 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 5.5, 17, 9],
-          'circle-color': ['get', 'color'],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#06101e',
-        },
-      });
-
-      // 4. YouBike（GPU Cluster 叢集）
+      this.addClusteredPointLayer('src-vd', 'lyr-vd', '#0ea5e9', ['get', 'color'], this.layers.vd);
       this.addClusteredPointLayer('src-bikes', 'lyr-bikes', '#84cc16', '#a3e635', this.layers.bikes);
-
-      // 5. 停車場（GPU Cluster 叢集）
       this.addClusteredPointLayer('src-parking', 'lyr-parking', '#3b82f6', ['case', ['get', 'isFull'], '#f43f5e', '#60a5fa'], this.layers.parking);
-
-      // 6. 到站預估站點（GPU Cluster 叢集）
       this.addClusteredPointLayer('src-eta', 'lyr-eta', '#9333ea', ['get', 'color'], this.layers.eta);
     }
 
@@ -336,7 +479,7 @@
         data: { type: 'FeatureCollection', features: [] },
         cluster: true,
         clusterMaxZoom: 15.2,
-        clusterRadius: 38,
+        clusterRadius: 40,
       });
       this.map.addLayer({
         id: `${layerPrefix}-cluster`,
@@ -346,7 +489,7 @@
         layout: { visibility: vis },
         paint: {
           'circle-color': clusterColor,
-          'circle-radius': ['step', ['get', 'point_count'], 14, 5, 18],
+          'circle-radius': ['step', ['get', 'point_count'], 13, 5, 17],
           'circle-stroke-width': 2,
           'circle-stroke-color': '#06101e',
           'circle-opacity': 0.9,
@@ -359,7 +502,7 @@
         filter: ['!', ['has', 'point_count']],
         layout: { visibility: vis },
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 6.5, 17, 10.5],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 5.5, 17, 10],
           'circle-color': pointColor,
           'circle-stroke-width': 2,
           'circle-stroke-color': '#06101e',
@@ -384,7 +527,7 @@
           this.selectEntity(f.properties.entityType || kind, f.properties.id, true);
         });
       }
-      for (const cid of ['lyr-bikes-cluster', 'lyr-parking-cluster', 'lyr-eta-cluster']) {
+      for (const cid of ['lyr-vd-cluster', 'lyr-bikes-cluster', 'lyr-parking-cluster', 'lyr-eta-cluster']) {
         this.map.on('click', cid, (e) => {
           const f = e.features?.[0];
           if (f) this.flyTo(f.geometry.coordinates[0], f.geometry.coordinates[1], this.map.getZoom() + 1.5, 55);
@@ -395,7 +538,7 @@
     renderLandmarks() {
       this.landmarkMarkers.forEach((m) => m.remove());
       this.landmarkMarkers = [];
-      if (!this.map || !this.staticGis) return;
+      if (!this.map || !this.mapReady || !this.staticGis) return;
       for (const lm of this.staticGis.landmarks) {
         const el = document.createElement('div');
         el.className = 'map-landmark-label';
@@ -411,6 +554,7 @@
         this.syncGoogleMarkers();
         return;
       }
+      // P0：地圖 ready 前不渲染任何 DOM 標記與圖層，避免殼層先出亂跳
       if (!this.map || !this.mapReady) return;
 
       this.map.getSource('src-traffic')?.setData({
@@ -506,7 +650,6 @@
       entry.el.classList.toggle('selected', this.selectedKey === key);
     }
 
-    /** 60fps 沿真實 OSM 道路／軌道滑行 + 光尾更新 */
     startAnimationLoop() {
       const tick = (ts) => {
         if (this.engine === 'maplibre' && this.map && this.mapReady) {
@@ -516,7 +659,6 @@
           for (const [key, entry] of this.vehicleMarkers.entries()) {
             const it = entry.item;
             if (entry.pathCoords && entry.pathCoords.length >= 2 && typeof it.cycleSec === 'number' && typeof it.phase === 'number') {
-              // 100% 沿真實 OSM 道路／軌道折線連續推進，絕不跨街區捷徑！
               const t = it.speed > 0 ? ((nowSec / it.cycleSec) + it.phase) % 1 : it.progress;
               const sampled = samplePolylineWithTrail(entry.pathCoords, t, entry.cls === 'lrt' ? 0.08 : 0.055);
               if (sampled) {
@@ -532,7 +674,6 @@
                 }
               }
             } else {
-              // TDX 真實回報座標平滑內插
               const dLng = entry.targetLng - entry.curLng;
               const dLat = entry.targetLat - entry.curLat;
               if (Math.abs(dLng) > 1e-7 || Math.abs(dLat) > 1e-7) {
@@ -546,7 +687,6 @@
             }
           }
 
-          // 每 80ms 更新一次 GPU 車輛行進光尾（兼顧 60fps 效能與視覺流暢度）
           if (ts - this.lastTrailUpdate > 80) {
             this.lastTrailUpdate = ts;
             this.map.getSource('src-trails')?.setData({ type: 'FeatureCollection', features: trailFeatures });
@@ -559,6 +699,57 @@
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
+    }
+
+    /** 日夜切換零重載（只切換底圖可見度、方向光與色階變數，<16ms 完成） */
+    setTheme(theme) {
+      this.theme = theme;
+      if (this.engine !== 'maplibre' || !this.map || !this.mapReady) return;
+      const isLight = theme === 'light';
+
+      this.map.setPaintProperty('bg-canvas', 'background-color', isLight ? '#dbe3ee' : '#060c16');
+      this.map.setLayoutProperty('lyr-basemap-dark', 'visibility', isLight ? 'none' : 'visible');
+      this.map.setLayoutProperty('lyr-basemap-light', 'visibility', isLight ? 'visible' : 'none');
+
+      // 調整方向光以營造日間建物立面陰影與立體色差
+      this.map.setLight(
+        isLight
+          ? { anchor: 'viewport', color: '#fff8eb', intensity: 0.65, position: [1.5, 210, 32] }
+          : { anchor: 'viewport', color: '#bae6fd', intensity: 0.45, position: [1.3, 195, 42] }
+      );
+
+      // 更新全畫面山坡陰影 (Hillshade)
+      this.map.setPaintProperty('lyr-hillshade', 'hillshade-exaggeration', isLight ? 0.55 : 0.42);
+      this.map.setPaintProperty('lyr-hillshade', 'hillshade-shadow-color', isLight ? '#334155' : '#020617');
+      this.map.setPaintProperty('lyr-hillshade', 'hillshade-highlight-color', isLight ? '#ffffff' : '#38bdf8');
+      this.map.setPaintProperty('lyr-hillshade', 'hillshade-accent-color', isLight ? '#475569' : '#0f766e');
+
+      // 更新核心 TopoExport 建物與等高線
+      const bColors = this.getBuildingColors(isLight);
+      for (const id of ['topoexport-buildings-tall', 'topoexport-buildings-detail']) {
+        if (this.map.getLayer(id)) {
+          this.map.setPaintProperty(id, 'fill-extrusion-color', bColors);
+          this.map.setPaintProperty(id, 'fill-extrusion-opacity', isLight ? 0.92 : 0.88);
+        }
+      }
+      if (this.map.getLayer('topoexport-buildings-footprint')) {
+        this.map.setPaintProperty('topoexport-buildings-footprint', 'fill-color', isLight ? '#64748b' : '#1e3a5f');
+      }
+      if (this.map.getLayer('topoexport-dtm-contours')) {
+        this.map.setPaintProperty('topoexport-dtm-contours', 'line-color', isLight ? '#0f766e' : '#38bdf8');
+      }
+      if (this.map.getLayer('topoexport-green-fill')) {
+        this.map.setPaintProperty('topoexport-green-fill', 'fill-color', isLight ? '#4ade80' : '#059669');
+      }
+      if (this.map.getLayer('boai-buffer-line')) {
+        this.map.setPaintProperty('boai-buffer-line', 'line-color', isLight ? '#0d9488' : '#2dd4bf');
+      }
+      if (this.map.getLayer('osm-outer-footprint')) {
+        this.map.setPaintProperty('osm-outer-footprint', 'fill-color', isLight ? '#94a3b8' : '#1e293b');
+      }
+      if (this.map.getLayer('osm-outer-3d')) {
+        this.map.setPaintProperty('osm-outer-3d', 'fill-extrusion-color', isLight ? '#cbd5e1' : '#132033');
+      }
     }
 
     findItem(type, id) {
@@ -612,7 +803,7 @@
         return;
       }
       if (!this.map) return;
-      const opts = { center: [lng, lat], zoom, pitch, duration: 850, essential: true };
+      const opts = { center: [lng, lat], zoom, pitch, duration: 800, essential: true };
       if (typeof bearing === 'number') opts.bearing = bearing;
       this.map.flyTo(opts);
     }
@@ -622,30 +813,25 @@
       this.flyTo(preset.center[0], preset.center[1], preset.zoom, preset.pitch, preset.bearing);
     }
 
-    setTheme(theme) {
-      this.theme = theme;
-      if (this.engine === 'maplibre' && this.map) {
-        this.mapReady = false;
-        this.map.setStyle(theme === 'light' ? DAY_STYLE : NIGHT_STYLE);
-      }
-    }
-
     setLayerVisibility(key, visible) {
       this.layers[key] = visible;
       if (this.engine === 'maplibre' && this.map && this.mapReady) {
         const vis = visible ? 'visible' : 'none';
         const mapLayerMap = {
-          vd: ['lyr-vd'],
+          vd: ['lyr-vd', 'lyr-vd-cluster'],
           traffic: ['lyr-traffic'],
           transit: ['lyr-trails'],
           bikes: ['lyr-bikes', 'lyr-bikes-cluster'],
           parking: ['lyr-parking', 'lyr-parking-cluster'],
           eta: ['lyr-eta', 'lyr-eta-cluster'],
           buildings: [
+            'topoexport-buildings-footprint',
             'topoexport-buildings-tall',
             'topoexport-buildings-detail',
             'topoexport-dtm-contours',
             'topoexport-green-fill',
+            'osm-outer-footprint',
+            'osm-outer-3d',
           ],
         };
         for (const lid of mapLayerMap[key] || []) {

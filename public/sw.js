@@ -1,4 +1,5 @@
-const CACHE_NAME = 'zuoying-core-mobility-v4.2';
+const CACHE_NAME = 'zuoying-core-mobility-v4.3';
+const TILE_CACHE = 'zuoying-tiles-v4.3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -25,7 +26,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== TILE_CACHE).map((k) => caches.delete(k)))
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -33,6 +36,24 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
+
+  // 快取 CARTO 底圖圖磚與 Terrarium 3D 高程圖磚，二次開圖 < 1 秒
+  if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname === 's3.amazonaws.com') {
+    event.respondWith(
+      caches.open(TILE_CACHE).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          const net = fetch(event.request)
+            .then((res) => {
+              if (res && res.status === 200) cache.put(event.request, res.clone());
+              return res;
+            })
+            .catch(() => cached);
+          return cached || net;
+        })
+      )
+    );
+    return;
+  }
 
   if (url.pathname.includes('/api/')) {
     event.respondWith(

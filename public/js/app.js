@@ -21,6 +21,8 @@
     alertsCollapsed: false,
     mobileDrawerOpen: false,
     mobilePresetOpen: false,
+    mapReady: false,
+    mapReadyMs: null,
   };
 
   const els = {};
@@ -28,6 +30,7 @@
   let staticEngine = null;
 
   document.addEventListener('DOMContentLoaded', () => {
+    document.body.classList.add('map-booting');
     cacheDom();
     initEyeIcons();
     bindEvents();
@@ -55,7 +58,7 @@
       'btnCompass', 'btnThemeToggle', 'btnBuildingsToggle', 'btnResetHome', 'btnZoomIn', 'btnZoomOut',
       'coordReadout', 'mobBtnOverview', 'mobBtnSearch', 'mobBtnPresets', 'mobBtnTheme',
       'infoDialog', 'btnCloseDialog', 'btnEngineMaplibre', 'btnEngineGoogle', 'gmapsKeyInput', 'btnApplyGmapsKey',
-      'gmapsErrorMsg', 'themeColorMeta',
+      'gmapsErrorMsg', 'themeColorMeta', 'mapLoadingOverlay', 'loadingStageText', 'loadingBarFill', 'overviewScope',
     ];
     for (const id of ids) els[id] = document.getElementById(id);
   }
@@ -92,6 +95,24 @@
 
       mapEngine = new window.BoaiCoreMapEngine({
         onSelect: (type, item) => openDetail(type, item),
+        onProgress: (pct, msg) => {
+          if (els.loadingBarFill) els.loadingBarFill.style.width = `${pct}%`;
+          if (els.loadingStageText && msg) els.loadingStageText.textContent = msg;
+        },
+        onReady: ({ mapReadyMs }) => {
+          state.mapReady = true;
+          state.mapReadyMs = mapReadyMs;
+          window.__ZUOYING_LOAD_MS__ = mapReadyMs;
+          if (els.overviewScope) {
+            els.overviewScope.textContent = `2.0×1.5km · 地形 1.8× · 開圖 ${(mapReadyMs / 1000).toFixed(2)}s`;
+          }
+          if (state.snapshot) {
+            renderAll();
+            mapEngine.updateSnapshot(state.snapshot);
+          }
+          document.body.classList.remove('map-booting');
+          els.mapLoadingOverlay?.classList.add('ready');
+        },
         onCameraChange: (cam) => {
           if (cam.followStopped) {
             state.following = false;
@@ -108,11 +129,13 @@
       await fetchSnapshot();
       const intervalMs = (state.config.refreshIntervalSec || 15) * 1000;
       setInterval(fetchSnapshot, intervalMs);
-      if (useStatic) console.info('[Zuoying Core Twin v4.0] Running in GitHub Pages static OSM mode.');
+      if (useStatic) console.info('[Zuoying Core Twin v4.3] Running in GitHub Pages static OSM+TopoExport mode.');
     } catch (err) {
       console.error('[Bootstrap error]', err);
       els.statusLabel.textContent = '初始化失敗';
       els.statusDot.className = 'status-dot offline';
+      document.body.classList.remove('map-booting');
+      els.mapLoadingOverlay?.classList.add('ready');
     }
   }
 
@@ -132,8 +155,11 @@
       }
       els.offlineBanner.classList.add('hidden');
       state.snapshot = data;
-      renderAll();
-      mapEngine?.updateSnapshot(data);
+      // P1：面板數據與地圖同步就緒後再呈現
+      if (state.mapReady) {
+        renderAll();
+        mapEngine?.updateSnapshot(data);
+      }
     } catch (err) {
       console.warn('[Snapshot error]', err.message);
       els.statusDot.className = 'status-dot offline';
