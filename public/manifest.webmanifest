@@ -1,0 +1,32 @@
+{
+  "name": "左營核心區｜都市立體交通即時資訊系統",
+  "short_name": "左營核心交通",
+  "description": "高雄市左營核心區（大順／新莊仔／中華／自由）3D 都市模型、真實 OSM 道路貼合公車與輕軌即時觀測",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060c16",
+  "theme_color": "#081222",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

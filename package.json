@@ -1,0 +1,16 @@
+{
+  "name": "zuoying-transit-twin",
+  "version": "1.0.0",
+  "description": "高雄市左營區公車及輕軌即時定位與 3D 都市移動觀測系統（支援 TDX 後端代理、OSM 3D 建物、PWA 與三端介面）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "generate-icons": "node scripts/generate-icons.js"
+  },
+  "dependencies": {
+    "compression": "^1.7.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
