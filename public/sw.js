@@ -1,5 +1,5 @@
-const CACHE_NAME = 'zuoying-core-mobility-v4.3';
-const TILE_CACHE = 'zuoying-tiles-v4.3';
+const CACHE_NAME = 'zuoying-core-mobility-v4.4';
+const TILE_CACHE = 'zuoying-tiles-v4.4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -37,8 +37,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  // 快取 CARTO 底圖圖磚與 Terrarium 3D 高程圖磚，二次開圖 < 1 秒
-  if (url.hostname.includes('basemaps.cartocdn.com') || url.hostname === 's3.amazonaws.com') {
+  // 快取 Esri 底圖圖磚與 Terrarium 3D 高程圖磚，二次開圖 < 1 秒
+  if (url.hostname === 'server.arcgisonline.com' || url.hostname === 's3.amazonaws.com') {
     event.respondWith(
       caches.open(TILE_CACHE).then((cache) =>
         cache.match(event.request).then((cached) => {

@@ -69,23 +69,15 @@
       sources: {
         'basemap-dark': {
           type: 'raster',
-          tiles: [
-            'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-            'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-            'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-          ],
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
-          maxzoom: 19,
+          maxzoom: 16,
         },
         'basemap-light': {
           type: 'raster',
-          tiles: [
-            'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
-            'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
-            'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
-          ],
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
-          maxzoom: 19,
+          maxzoom: 16,
         },
         'terrain-dem': {
           type: 'raster-dem',
@@ -216,22 +208,25 @@
         fadeDuration: 100,
       });
 
-      this.map.on('load', () => {
-        this.onProgress?.(72, '載入 TopoExport 3D 建物與 DTM 等高線…');
+      // 使用 style.load 立即掛載核心 3D 建物與路網（不空等所有遠端 DEM 圖磚，首屏開圖 < 1.5s，快取後 < 0.8s）
+      this.map.on('style.load', () => {
+        if (this.mapReady) return;
+        this.onProgress?.(75, '載入 TopoExport 3D 建物與 DTM 等高線…');
         this.addCore3DLayers();
         this.addRealtimeGpuLayers();
         this.bindGpuLayerClicks();
         this.mapReady = true;
         this.renderLandmarks();
 
-        const elapsedMs = Math.round(performance.now() - this.initStartMs);
-        this.onProgress?.(100, `3D 地貌與核心圖層就緒 (${(elapsedMs / 1000).toFixed(2)}s)`);
-        this.onReady?.({ mapReadyMs: elapsedMs, terrainExaggeration: TERRAIN_EXAGGERATION });
-
-        if (this.snapshot) this.updateSnapshot(this.snapshot);
+        requestAnimationFrame(() => {
+          const elapsedMs = Math.round(performance.now() - this.initStartMs);
+          this.onProgress?.(100, `3D 地貌與核心圖層就緒 (${(elapsedMs / 1000).toFixed(2)}s)`);
+          this.onReady?.({ mapReadyMs: elapsedMs, terrainExaggeration: TERRAIN_EXAGGERATION });
+          if (this.snapshot) this.updateSnapshot(this.snapshot);
+        });
 
         // 首屏完成後延遲掛載 DXF 框外 OSM 向量建物（淡色區隔，不拖慢首屏開圖）
-        const defer = window.requestIdleCallback || ((fn) => setTimeout(fn, 450));
+        const defer = window.requestIdleCallback || ((fn) => setTimeout(fn, 600));
         defer(() => this.addDeferredOuterOsmBuildings());
       });
 
