@@ -189,7 +189,7 @@
         <div class="dash-section">
           <div class="optional-layers-title">進階圖層（預設關閉，可手動開啟）</div>
           <div class="optional-chips">
-            <button type="button" id="chipBuildings" class="opt-chip" data-opt-layer="buildings">3D 建物 (白模+DXF)</button>
+            <button type="button" id="chipBuildings" class="opt-chip" data-opt-layer="buildings">3D 建物（白模）</button>
             <button type="button" id="chipContours" class="opt-chip" data-opt-layer="contours">DTM 等高線</button>
           </div>
         </div>
@@ -278,7 +278,7 @@
   <!-- 5. 左下角歸屬列 -->
   <div class="attribution-bar hide-mobile">
     <span id="coordReadout" class="coord-chip">核心中心 22.6642°N, 120.3005°E</span>
-    <span>交通部 TDX · 建物來源：巨蛋 Baimo 精細白模 + 核心 TopoExport DXF (987棟) / 外圍 OSM · Esri 平面底圖</span>
+    <span>交通部 TDX · 建物來源：Baimo 白模 3D 建物（北段巨蛋＋南段凹子底） · Esri 平面底圖</span>
   </div>
 
   <!-- 6. 手機版底部快捷列 -->
@@ -302,7 +302,7 @@
           <li><strong>預設畫面</strong>：純平面 Esri 底圖 ＋ <strong>市區公車即時位置</strong> ＋ <strong>環狀輕軌即時位置（C22–C24）</strong> ＋ <strong>高雄捷運紅線 R14/R13 到站看板</strong>。</li>
           <li><strong>捷運誠實標示</strong>：TDX 未提供高雄捷運即時列車 GPS，僅於固定車站顯示雙向到站分鐘數並標示「到站看板，非列車位置」，不假裝列車移動。</li>
           <li><strong>預設關閉圖層</strong>：地形起伏（歸零停用）、路線線條、3D 建物與 DTM 等高線皆預設關閉，不遮擋三運具標記；DTM 資料與 3D 建物開關皆保留供後續手動開啟。</li>
-          <li><strong>建物高度來源（無雙層重疊）</strong>：高雄巨蛋／漢神巨蛋已升級為 <strong>Baimo 2026-12-31 精細白模（286 層階立體多邊形，最高 76.7m）</strong>並自動移除該街廓 13 棟舊模型；周邊核心採用合併 TopoExport DXF（987 棟 Overture 2026 實測樓高），框外採淡色 OSM 估計。</li>
+          <li><strong>建物來源（僅保留白模 3D 建物）</strong>：完全採用 <strong>Baimo 2026-12-31 兩份白模 3D DXF（北段高雄巨蛋／漢神巨蛋＋南段凹子底／愛河之心，合併去重後共 3,413 個多層階 3D 建物多邊形）</strong>，已移除舊 TopoExport 與 OSM 建物避免重疊。</li>
         </ul>
       </section>
 

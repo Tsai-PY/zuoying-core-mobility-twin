@@ -11,7 +11,6 @@
  * 4. 零重載日夜切換 + 首屏極速開圖。
  */
 (function () {
-  const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
   const CLUSTER_ZOOM_THRESHOLD = 13.4;
 
   function distLocal(a, b) {
@@ -116,7 +115,6 @@
 
       this.map = null;
       this.mapReady = false;
-      this.outerOsmAdded = false;
       this.routeLookup = new Map();
       this.vehicleMarkers = new Map(); // 公車 & 輕軌即時標記（放大顯示，縮小時由 GPU 叢集取代）
       this.mrtMarkers = new Map();     // 捷運 R14 / R13 固定車站看板標記（不移動）
@@ -291,78 +289,67 @@
       );
     }
 
-    /** 僅載入 TopoExport 3D 建物（無路線線條、無等高線、無地形起伏） */
+    /** 僅使用 Baimo (白模 2026-12-31) 兩份合併 3D 建物資料（不載入 TopoExport 與 OSM 建物） */
     addBuildingLayers() {
       const isLight = this.theme === 'light';
       const isMobile = window.innerWidth <= 640;
       const vis = this.layers.buildings ? 'visible' : 'none';
-      const tpxH = ['coalesce', ['get', 'h'], 12];
+      const bH = ['coalesce', ['get', 'h'], 12];
 
-      this.map.addSource('topoexport-buildings', { type: 'geojson', data: './data/topoexport-buildings.geojson' });
+      this.map.addSource('baimo-buildings', { type: 'geojson', data: './data/baimo-buildings.geojson' });
 
-      // 遠景淡色 footprint（縮小不消失）
+      // 1. 高雄巨蛋／漢神巨蛋精細白模地標 (lm == 1)
       this.map.addLayer({
-        id: 'topoexport-buildings-footprint',
-        type: 'fill',
-        source: 'topoexport-buildings',
-        minzoom: 11.5,
-        maxzoom: 15.0,
-        layout: { visibility: vis },
-        paint: {
-          'fill-color': isLight ? '#94a3b8' : '#1e3a5f',
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 14.5, 0.12],
-        },
-      });
-
-      this.map.addLayer({
-        id: 'topoexport-buildings-tall',
+        id: 'baimo-buildings-landmark',
         type: 'fill-extrusion',
-        source: 'topoexport-buildings',
-        minzoom: 12.2,
-        filter: ['>=', tpxH, 24],
-        layout: { visibility: vis },
-        paint: {
-          'fill-extrusion-color': this.getBuildingColors(isLight),
-          'fill-extrusion-height': tpxH,
-          'fill-extrusion-base': 0,
-          'fill-extrusion-vertical-gradient': true,
-          'fill-extrusion-opacity': isLight ? 0.88 : 0.82,
-        },
-      });
-
-      this.map.addLayer({
-        id: 'topoexport-buildings-detail',
-        type: 'fill-extrusion',
-        source: 'topoexport-buildings',
-        minzoom: isMobile ? 14.8 : 13.8,
-        filter: isMobile ? ['all', ['>=', tpxH, 10], ['<', tpxH, 24]] : ['<', tpxH, 24],
-        layout: { visibility: vis },
-        paint: {
-          'fill-extrusion-color': this.getBuildingColors(isLight),
-          'fill-extrusion-height': tpxH,
-          'fill-extrusion-base': 0,
-          'fill-extrusion-vertical-gradient': true,
-          'fill-extrusion-opacity': isLight ? 0.82 : 0.76,
-        },
-      });
-
-      // Baimo (白模 2026-12-31) 高雄巨蛋＋漢神巨蛋細緻多層次 3D 地標模型（已去除舊 TopoExport 重疊區塊）
-      this.map.addSource('baimo-arena-landmark', { type: 'geojson', data: './data/baimo-arena-landmark.geojson' });
-      const baimoH = ['coalesce', ['get', 'h'], 12];
-      this.map.addLayer({
-        id: 'baimo-arena-3d',
-        type: 'fill-extrusion',
-        source: 'baimo-arena-landmark',
-        minzoom: 12.2,
+        source: 'baimo-buildings',
+        minzoom: 12.6,
+        filter: ['==', ['get', 'lm'], 1],
         layout: { visibility: vis },
         paint: {
           'fill-extrusion-color': isLight
-            ? ['interpolate', ['linear'], baimoH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
-            : ['interpolate', ['linear'], baimoH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8'],
-          'fill-extrusion-height': baimoH,
+            ? ['interpolate', ['linear'], bH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
+            : ['interpolate', ['linear'], bH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8'],
+          'fill-extrusion-height': bH,
           'fill-extrusion-base': 0,
           'fill-extrusion-vertical-gradient': true,
           'fill-extrusion-opacity': isLight ? 0.94 : 0.92,
+        },
+      });
+
+      // 2. 周邊白模高樓 (>= 24m)
+      this.map.addLayer({
+        id: 'baimo-buildings-tall',
+        type: 'fill-extrusion',
+        source: 'baimo-buildings',
+        minzoom: 12.6,
+        filter: ['all', ['!=', ['get', 'lm'], 1], ['>=', bH, 24]],
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': this.getBuildingColors(isLight),
+          'fill-extrusion-height': bH,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-opacity': isLight ? 0.88 : 0.84,
+        },
+      });
+
+      // 3. 周邊白模中低層街區建物 (< 24m，近景展開)
+      this.map.addLayer({
+        id: 'baimo-buildings-detail',
+        type: 'fill-extrusion',
+        source: 'baimo-buildings',
+        minzoom: isMobile ? 14.8 : 13.8,
+        filter: isMobile
+          ? ['all', ['!=', ['get', 'lm'], 1], ['>=', bH, 10], ['<', bH, 24]]
+          : ['all', ['!=', ['get', 'lm'], 1], ['<', bH, 24]],
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': this.getBuildingColors(isLight),
+          'fill-extrusion-height': bH,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-opacity': isLight ? 0.82 : 0.76,
         },
       });
     }
@@ -385,37 +372,6 @@
           'line-opacity': 0.85,
         },
       });
-    }
-
-    /** DXF 框外延遲載入淡色 OSM 建物（僅在使用者手動開啟 3D 建物時掛載，完全不拖慢首屏） */
-    addDeferredOuterOsmBuildings() {
-      if (!this.map || this.outerOsmAdded) return;
-      this.outerOsmAdded = true;
-      const isLight = this.theme === 'light';
-      const vis = this.layers.buildings ? 'visible' : 'none';
-      try {
-        this.map.addSource('openmaptiles-outer', { type: 'vector', url: OPENFREEMAP_PLANET_URL });
-        const osmH = ['coalesce', ['get', 'render_height'], 12];
-        const beforeId = this.map.getLayer('topoexport-buildings-footprint') ? 'topoexport-buildings-footprint' : undefined;
-        this.map.addLayer(
-          {
-            id: 'osm-outer-3d',
-            source: 'openmaptiles-outer',
-            'source-layer': 'building',
-            type: 'fill-extrusion',
-            minzoom: 13.6,
-            layout: { visibility: vis },
-            paint: {
-              'fill-extrusion-color': isLight ? '#cbd5e1' : '#111e30',
-              'fill-extrusion-height': osmH,
-              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-              'fill-extrusion-vertical-gradient': true,
-              'fill-extrusion-opacity': isLight ? 0.48 : 0.42,
-            },
-          },
-          beforeId
-        );
-      } catch (_) {}
     }
 
     /** 縮小地圖時的 GPU 三運具聚合圓球（zoom < 14.3 自動啟用聚合，點擊自動放大展開） */
@@ -669,24 +625,18 @@
       );
 
       const bColors = this.getBuildingColors(isLight);
-      for (const id of ['topoexport-buildings-tall', 'topoexport-buildings-detail']) {
+      for (const id of ['baimo-buildings-tall', 'baimo-buildings-detail']) {
         if (this.map.getLayer(id)) this.map.setPaintProperty(id, 'fill-extrusion-color', bColors);
       }
-      if (this.map.getLayer('topoexport-buildings-footprint')) {
-        this.map.setPaintProperty('topoexport-buildings-footprint', 'fill-color', isLight ? '#94a3b8' : '#1e3a5f');
-      }
-      if (this.map.getLayer('baimo-arena-3d')) {
-        const baimoH = ['coalesce', ['get', 'h'], 12];
+      if (this.map.getLayer('baimo-buildings-landmark')) {
+        const bH = ['coalesce', ['get', 'h'], 12];
         this.map.setPaintProperty(
-          'baimo-arena-3d',
+          'baimo-buildings-landmark',
           'fill-extrusion-color',
           isLight
-            ? ['interpolate', ['linear'], baimoH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
-            : ['interpolate', ['linear'], baimoH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8']
+            ? ['interpolate', ['linear'], bH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
+            : ['interpolate', ['linear'], bH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8']
         );
-      }
-      if (this.map.getLayer('osm-outer-3d')) {
-        this.map.setPaintProperty('osm-outer-3d', 'fill-extrusion-color', isLight ? '#cbd5e1' : '#111e30');
       }
     }
 
@@ -755,8 +705,7 @@
       if (this.engine === 'maplibre' && this.map && this.mapReady) {
         const vis = visible ? 'visible' : 'none';
         if (key === 'buildings') {
-          if (visible && !this.outerOsmAdded) this.addDeferredOuterOsmBuildings();
-          for (const lid of ['baimo-arena-3d', 'topoexport-buildings-footprint', 'topoexport-buildings-tall', 'topoexport-buildings-detail', 'osm-outer-3d']) {
+          for (const lid of ['baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
         } else if (key === 'contours') {
