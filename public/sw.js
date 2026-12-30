@@ -1,5 +1,5 @@
-const CACHE_NAME = 'zuoying-core-mobility-v5.3';
-const TILE_CACHE = 'zuoying-tiles-v5.3';
+const CACHE_NAME = 'zuoying-core-mobility-v5.4';
+const TILE_CACHE = 'zuoying-tiles-v5.4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './js/map-engine.js',
   './js/app.js',
   './data/osm-network.json',
+  './data/baimo-arena-landmark.geojson',
   './data/topoexport-buildings.geojson',
   './data/topoexport-terrain.geojson',
   './manifest.webmanifest',

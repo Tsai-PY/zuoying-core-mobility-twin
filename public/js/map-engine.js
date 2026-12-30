@@ -345,6 +345,26 @@
           'fill-extrusion-opacity': isLight ? 0.82 : 0.76,
         },
       });
+
+      // Baimo (白模 2026-12-31) 高雄巨蛋＋漢神巨蛋細緻多層次 3D 地標模型（已去除舊 TopoExport 重疊區塊）
+      this.map.addSource('baimo-arena-landmark', { type: 'geojson', data: './data/baimo-arena-landmark.geojson' });
+      const baimoH = ['coalesce', ['get', 'h'], 12];
+      this.map.addLayer({
+        id: 'baimo-arena-3d',
+        type: 'fill-extrusion',
+        source: 'baimo-arena-landmark',
+        minzoom: 12.2,
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': isLight
+            ? ['interpolate', ['linear'], baimoH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
+            : ['interpolate', ['linear'], baimoH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8'],
+          'fill-extrusion-height': baimoH,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+          'fill-extrusion-opacity': isLight ? 0.94 : 0.92,
+        },
+      });
     }
 
     /** 保留 DTM 2024 5m 等高線圖層程式與資料（預設關閉，之後可手動開啟） */
@@ -655,6 +675,16 @@
       if (this.map.getLayer('topoexport-buildings-footprint')) {
         this.map.setPaintProperty('topoexport-buildings-footprint', 'fill-color', isLight ? '#94a3b8' : '#1e3a5f');
       }
+      if (this.map.getLayer('baimo-arena-3d')) {
+        const baimoH = ['coalesce', ['get', 'h'], 12];
+        this.map.setPaintProperty(
+          'baimo-arena-3d',
+          'fill-extrusion-color',
+          isLight
+            ? ['interpolate', ['linear'], baimoH, 8, '#94a3b8', 28, '#64748b', 50, '#475569', 76, '#1e293b']
+            : ['interpolate', ['linear'], baimoH, 8, '#1e3a5f', 28, '#2b5482', 50, '#3872a8', 76, '#38bdf8']
+        );
+      }
       if (this.map.getLayer('osm-outer-3d')) {
         this.map.setPaintProperty('osm-outer-3d', 'fill-extrusion-color', isLight ? '#cbd5e1' : '#111e30');
       }
@@ -726,7 +756,7 @@
         const vis = visible ? 'visible' : 'none';
         if (key === 'buildings') {
           if (visible && !this.outerOsmAdded) this.addDeferredOuterOsmBuildings();
-          for (const lid of ['topoexport-buildings-footprint', 'topoexport-buildings-tall', 'topoexport-buildings-detail', 'osm-outer-3d']) {
+          for (const lid of ['baimo-arena-3d', 'topoexport-buildings-footprint', 'topoexport-buildings-tall', 'topoexport-buildings-detail', 'osm-outer-3d']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
         } else if (key === 'contours') {
