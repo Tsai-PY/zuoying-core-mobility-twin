@@ -216,7 +216,8 @@ body.map-booting .preset-dock {
   background: var(--surface-card); border: 1px solid var(--border-glass);
   font-size: 14px; font-weight: 600; white-space: nowrap;
 }
-.status-pill:hover { border-color: var(--border-accent); }
+.status-pill:disabled { cursor: default; opacity: 0.92; }
+.status-pill:not(:disabled):hover { border-color: var(--border-accent); }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c-smooth); box-shadow: 0 0 8px var(--c-smooth); }
 .status-dot.demo { background: var(--c-moderate); box-shadow: 0 0 8px var(--c-moderate); }
 .status-dot.offline { background: var(--c-congested); box-shadow: none; }
@@ -480,6 +481,32 @@ body.map-booting .preset-dock {
   padding: 4px 10px 6px;
   border-bottom: 1px solid var(--border-glass);
 }
+.tab-bar-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.mrt-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mrt-mini-row {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-glass);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.mrt-mini-row:hover { border-color: var(--c-congested); }
+.mrt-honest-note {
+  font-size: 13px;
+  color: var(--c-moderate);
+  line-height: 1.45;
+}
 .tab-btn {
   min-height: 48px;
   padding: 0 2px;
@@ -660,6 +687,8 @@ body.map-booting .preset-dock {
   box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.35), 0 6px 18px rgba(0, 0, 0, 0.55);
 }
 .map-pill.lrt { border-color: var(--c-lrt); background: rgba(6, 46, 36, 0.94); }
+.map-pill.mrt { border-color: #f43f5e; background: rgba(69, 10, 26, 0.95); color: #ffe4e6; }
+.map-pill.transit-top { z-index: 12; }
 .map-pill.bike { border-color: var(--c-bike); background: rgba(26, 46, 12, 0.9); color: #ecfccb; }
 .map-pill.parking { border-color: var(--c-parking); background: rgba(18, 36, 72, 0.92); color: #dbeafe; }
 .map-pill.parking.full { border-color: var(--c-congested); background: rgba(69, 10, 26, 0.94); }

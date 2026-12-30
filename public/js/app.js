@@ -1,5 +1,5 @@
 /**
- * 博愛路廊立體都市模型與交通即時資訊系統 (v3.0) — 六列儀表板主控台
+ * 左營核心區三運具即時定位系統 (v5.0) — 公車 / 輕軌 / 捷運主控台
  */
 (function () {
   const EYE_ON_SVG =
@@ -13,12 +13,11 @@
     snapshot: null,
     mode: 'auto',
     activePresetId: '01',
-    activeTab: 'transit',
+    activeTab: 'bus',
     searchQuery: '',
     selected: null,
     following: false,
     leftCollapsed: false,
-    alertsCollapsed: false,
     mobileDrawerOpen: false,
     mobilePresetOpen: false,
     mapReady: false,
@@ -45,15 +44,10 @@
       'offlineBanner', 'clockDate', 'clockTime', 'btnModeToggle', 'statusDot', 'statusLabel',
       'btnRefreshNow', 'btnOpenInfo', 'btnFullscreen', 'leftDrawer', 'mobileDrawerHandle',
       'viewOverview', 'viewSearch', 'viewDetail', 'btnCollapseLeft', 'btnExpandLeft', 'collapsedSummary',
-      'kpiVdCount', 'kpiVdSpeed', 'kpiVdVol', 'vdHistogram', 'kpiVdMin', 'kpiVdMax', 'kpiVdGround', 'tsVd',
-      'kpiSecCount', 'tsTraffic', 'segSmooth', 'segModerate', 'segCongested', 'kpiSmooth', 'kpiModerate', 'kpiCongested',
-      'kpiBusCount', 'tsBus', 'segBusMoving', 'kpiBusMoving', 'kpiBusStopped', 'kpiBusSpeed', 'kpiLrtCount',
-      'kpiBikeCount', 'tsBike', 'segBikeRent', 'kpiBikeRent', 'kpiBikeReturn',
-      'kpiParkCount', 'tsParking', 'segParkAvail', 'kpiParkAvail', 'kpiParkFull', 'kpiParkSpaces',
-      'kpiEtaCount', 'tsEta', 'segEtaSoon', 'segEtaLater', 'kpiEtaSoon', 'kpiEtaLater', 'kpiEtaNone',
+      'kpiBusCount', 'tsBus', 'segBusMoving', 'kpiBusMoving', 'kpiBusStopped', 'kpiBusSpeed',
+      'kpiLrtCount', 'tsLrt', 'kpiMrtCount', 'tsMrt', 'mrtBoardSummary',
       'btnOpenSearch', 'btnBackOverviewFromSearch', 'btnCloseSearch', 'searchInput', 'searchResultList',
       'btnBackFromDetail', 'btnCloseDetail', 'detailContent', 'btnDetailAction',
-      'alertsPanel', 'alertCount', 'btnToggleAlerts', 'alertsBody', 'alertsList', 'lastUpdatedText', 'latencyText',
       'presetDock', 'presetButtons', 'btnOrbit', 'modeBadgePill',
       'btnCompass', 'btnThemeToggle', 'btnBuildingsToggle', 'btnResetHome', 'btnZoomIn', 'btnZoomOut',
       'coordReadout', 'mobBtnOverview', 'mobBtnSearch', 'mobBtnPresets', 'mobBtnTheme',
@@ -71,17 +65,13 @@
 
   async function bootstrap() {
     try {
-      // 優先嘗試呼叫後端 TDX 代理（本機 Node / Netlify）；若為 GitHub Pages 純靜態託管則自動啟用 StaticOsmEngine
-      let useStatic = false;
       try {
         const cfgRes = await fetch('./api/config');
         if (!cfgRes.ok) throw new Error('No backend API');
-        const cfgJson = await cfgRes.json();
+        state.config = await cfgRes.json();
         const gisRes = await fetch('./api/static-gis');
-        state.config = cfgJson;
         state.staticGis = await gisRes.json();
       } catch (_) {
-        useStatic = true;
         const osmRes = await fetch('./data/osm-network.json');
         const osmNet = await osmRes.json();
         staticEngine = new window.StaticOsmEngine(osmNet);
@@ -90,6 +80,13 @@
       }
 
       if (state.config.googleMapsApiKey) els.gmapsKeyInput.value = state.config.googleMapsApiKey;
+
+      // 只有在後端確實具備 TDX 金鑰時，才開放切換「真即時 / 模擬」按鈕；否則為純標示徽章
+      const canLive = Boolean(state.config?.hasTdxCredentials);
+      els.btnModeToggle.disabled = !canLive;
+      els.btnModeToggle.title = canLive
+        ? '點擊切換 TDX 真即時與模擬資料'
+        : '目前為模擬模式（未設定後端 TDX 金鑰，點右側 ⓘ 查看啟用方式）';
 
       renderPresetButtons();
 
@@ -102,9 +99,8 @@
         onReady: ({ mapReadyMs }) => {
           state.mapReady = true;
           state.mapReadyMs = mapReadyMs;
-          window.__ZUOYING_LOAD_MS__ = mapReadyMs;
           if (els.overviewScope) {
-            els.overviewScope.textContent = `2.0×1.5km · 地形 1.8× · 開圖 ${(mapReadyMs / 1000).toFixed(2)}s`;
+            els.overviewScope.textContent = `平面底圖 · 三運具即時 · 開圖 ${(mapReadyMs / 1000).toFixed(2)}s`;
           }
           if (state.snapshot) {
             renderAll();
@@ -129,7 +125,6 @@
       await fetchSnapshot();
       const intervalMs = (state.config.refreshIntervalSec || 15) * 1000;
       setInterval(fetchSnapshot, intervalMs);
-      if (useStatic) console.info('[Zuoying Core Twin v4.3] Running in GitHub Pages static OSM+TopoExport mode.');
     } catch (err) {
       console.error('[Bootstrap error]', err);
       els.statusLabel.textContent = '初始化失敗';
@@ -155,7 +150,6 @@
       }
       els.offlineBanner.classList.add('hidden');
       state.snapshot = data;
-      // P1：面板數據與地圖同步就緒後再呈現
       if (state.mapReady) {
         renderAll();
         mapEngine?.updateSnapshot(data);
@@ -170,94 +164,41 @@
   function renderAll() {
     const snap = state.snapshot;
     if (!snap) return;
-    const { meta, summary, alerts } = snap;
+    const { meta, summary, mrtStations } = snap;
     const ts = meta.timestamps || {};
     const isLive = meta.mode === 'live';
 
     els.statusDot.className = `status-dot ${isLive ? '' : 'demo'}`;
-    els.statusLabel.textContent = isLive ? '即時連線 (TDX)' : '模擬展示';
+    els.statusLabel.textContent = isLive ? 'TDX 真即時' : '模擬（非真即時）';
 
-    // Row 1: 車流偵測 VD
-    els.kpiVdCount.textContent = summary.vdCount;
-    els.kpiVdSpeed.textContent = summary.weightedAvgSpeed ?? '—';
-    els.kpiVdVol.textContent = summary.totalVolume5Min.toLocaleString();
-    els.kpiVdMin.textContent = summary.vdMinSpeed.toFixed(1);
-    els.kpiVdMax.textContent = summary.vdMaxSpeed.toFixed(1);
-    els.kpiVdGround.textContent = summary.vdGroundCount;
-    els.tsVd.textContent = formatTimeOnly(ts.vd);
-
-    const maxSpd = Math.max(50, summary.vdMaxSpeed || 50);
-    els.vdHistogram.innerHTML = (summary.sortedVdSpeeds || [])
-      .map((d) => {
-        const hPct = Math.max(16, Math.round((d.speed / maxSpd) * 100));
-        return `<button type="button" class="vd-bar ${d.level}" style="height:${hPct}%" data-vd-id="${d.id}" title="${escapeHtml(d.name)}：${d.speed} km/h" aria-label="${escapeHtml(d.name)} ${d.speed} km/h"></button>`;
-      })
-      .join('');
-
-    // Row 2: 路段路況
-    els.kpiSecCount.textContent = summary.roadSectionCount;
-    els.tsTraffic.textContent = formatTimeOnly(ts.traffic);
-    els.kpiSmooth.textContent = summary.smoothCount;
-    els.kpiModerate.textContent = summary.moderateCount;
-    els.kpiCongested.textContent = summary.congestedCount;
-    const secTotal = summary.roadSectionCount || 1;
-    els.segSmooth.style.width = `${(summary.smoothCount / secTotal) * 100}%`;
-    els.segModerate.style.width = `${(summary.moderateCount / secTotal) * 100}%`;
-    els.segCongested.style.width = `${(summary.congestedCount / secTotal) * 100}%`;
-
-    // Row 3: 市區公車（0 輛時均速顯示 —，不報錯）
+    // 1. 市區公車
     els.kpiBusCount.textContent = summary.busCount;
-    els.tsBus.textContent = formatTimeOnly(ts.bus);
+    els.tsBus.textContent = formatTimeOnly(ts.bus || meta.updatedAt);
     els.kpiBusMoving.textContent = summary.movingBuses;
     els.kpiBusStopped.textContent = summary.stoppedBuses;
     els.kpiBusSpeed.textContent = summary.avgBusSpeed !== null ? summary.avgBusSpeed : '—';
     els.segBusMoving.style.width = summary.busCount ? `${(summary.movingBuses / summary.busCount) * 100}%` : '0%';
+
+    // 2. 環狀輕軌
     els.kpiLrtCount.textContent = summary.lrtTrainCount;
+    els.tsLrt.textContent = formatTimeOnly(ts.bus || meta.updatedAt);
 
-    // Row 4: YouBike
-    els.kpiBikeCount.textContent = summary.bikeStationCount;
-    els.tsBike.textContent = formatTimeOnly(ts.bike);
-    els.kpiBikeRent.textContent = summary.totalRentBikes.toLocaleString();
-    els.kpiBikeReturn.textContent = summary.totalReturnSpaces.toLocaleString();
-    const bikeTotal = summary.totalRentBikes + summary.totalReturnSpaces || 1;
-    els.segBikeRent.style.width = `${(summary.totalRentBikes / bikeTotal) * 100}%`;
+    // 3. 高雄捷運紅線（R14 / R13 到站看板，非列車位置）
+    els.kpiMrtCount.textContent = (mrtStations || []).length;
+    els.tsMrt.textContent = formatTimeOnly(ts.eta || meta.updatedAt);
+    els.mrtBoardSummary.innerHTML = (mrtStations || [])
+      .map((st) => {
+        const n = st.arrivals?.[0]?.estimateMin ?? '--';
+        const s = st.arrivals?.[1]?.estimateMin ?? '--';
+        return `
+          <button type="button" class="mrt-mini-row" data-pick-mrt="${st.stationId}">
+            <strong>${escapeHtml(st.stationId)} ${escapeHtml(st.name)}</strong>
+            <span>北上 ${n} 分 · 南下 ${s} 分</span>
+          </button>`;
+      })
+      .join('');
 
-    // Row 5: 停車場
-    els.kpiParkCount.textContent = summary.parkingLotCount;
-    els.tsParking.textContent = formatTimeOnly(ts.parking);
-    els.kpiParkAvail.textContent = summary.availableLots;
-    els.kpiParkFull.textContent = summary.fullLots;
-    els.kpiParkSpaces.textContent = summary.totalParkingSpaces.toLocaleString();
-    els.segParkAvail.style.width = `${(summary.availableLots / (summary.parkingLotCount || 1)) * 100}%`;
-
-    // Row 6: 到站預估
-    els.kpiEtaCount.textContent = summary.etaTotalCount;
-    els.tsEta.textContent = formatTimeOnly(ts.eta);
-    els.kpiEtaSoon.textContent = summary.etaSoon;
-    els.kpiEtaLater.textContent = summary.etaLater;
-    els.kpiEtaNone.textContent = summary.etaNone;
-    const etaTotal = summary.etaTotalCount || 1;
-    els.segEtaSoon.style.width = `${(summary.etaSoon / etaTotal) * 100}%`;
-    els.segEtaLater.style.width = `${(summary.etaLater / etaTotal) * 100}%`;
-
-    els.collapsedSummary.textContent = `均速 ${summary.weightedAvgSpeed ?? '—'} km/h · 公車 ${summary.busCount} 輛`;
-
-    // Alerts
-    els.alertCount.textContent = alerts.length;
-    els.lastUpdatedText.textContent = formatTimeOnly(meta.updatedAt);
-    els.latencyText.textContent = `${meta.latencySec} 秒`;
-    els.alertsList.innerHTML =
-      alerts.length === 0
-        ? '<div class="meta-line">博愛路廊目前交通順暢，無異常提醒。</div>'
-        : alerts
-            .map(
-              (a) => `
-              <button type="button" class="alert-card" data-alert-type="${a.targetType}" data-alert-id="${a.targetId}">
-                <div class="alert-card-title ${a.level === 'danger' ? 'danger' : ''}">${escapeHtml(a.title)}</div>
-                <div class="alert-card-detail">${escapeHtml(a.detail)}</div>
-              </button>`
-            )
-            .join('');
+    els.collapsedSummary.textContent = `公車 ${summary.busCount} · 輕軌 ${summary.lrtTrainCount} · 捷運 ${(mrtStations || []).length} 站`;
 
     if (!els.viewSearch.classList.contains('hidden')) renderSearchList();
     if (!els.viewDetail.classList.contains('hidden') && state.selected) {
@@ -282,7 +223,6 @@
     const preset = state.staticGis?.presets.find((p) => p.id === presetId);
     if (!preset) return;
     state.activePresetId = preset.id;
-    els.modeBadgePill.textContent = `KHH-CORE — ${preset.id} · ${mapEngine?.engine === 'google' ? 'Google Maps' : 'TopoExport 3D'}`;
     renderPresetButtons();
     mapEngine?.applyPreset(preset);
     if (isMobile()) {
@@ -323,140 +263,58 @@
     const q = state.searchQuery.trim().toLowerCase();
     let html = '';
 
-    if (state.activeTab === 'transit') {
-      const buses = s.buses.filter((b) => !q || b.routeName.toLowerCase().includes(q) || b.plateNumb.toLowerCase().includes(q) || b.nextStop.toLowerCase().includes(q));
-      const lrts = s.lrtTrains.filter((t) => !q || t.trainNo.toLowerCase().includes(q) || t.currentStation.toLowerCase().includes(q));
-      html =
-        lrts
-          .map(
-            (t) => `
-            <button type="button" class="result-item" data-pick-type="lrt" data-pick-id="${t.id}">
-              <div class="result-main">
-                <div class="result-title">🚈 ${escapeHtml(t.trainNo)} · ${escapeHtml(t.status)}</div>
-                <div class="result-sub">${escapeHtml(t.direction)}</div>
-              </div>
-              <span class="result-badge">${t.speed} km/h</span>
-            </button>`
-          )
-          .join('') +
-        buses
-          .map(
-            (b) => `
-            <button type="button" class="result-item" data-pick-type="bus" data-pick-id="${b.id}">
-              <div class="result-main">
-                <div class="result-title">🚌 ${escapeHtml(b.routeName)} · ${escapeHtml(b.plateNumb)}</div>
-                <div class="result-sub">${escapeHtml(b.direction)} · 鄰近 ${escapeHtml(b.nextStop)}</div>
-              </div>
-              <span class="result-badge">${b.speed} km/h</span>
-            </button>`
-          )
-          .join('');
-    } else if (state.activeTab === 'bike') {
-      html = s.bikes
-        .filter((b) => !q || b.name.toLowerCase().includes(q) || b.road.toLowerCase().includes(q))
+    if (state.activeTab === 'bus') {
+      html = s.buses
+        .filter((b) => !q || b.routeName.toLowerCase().includes(q) || b.plateNumb.toLowerCase().includes(q) || b.nextStop.toLowerCase().includes(q))
         .map(
           (b) => `
-          <button type="button" class="result-item" data-pick-type="bike" data-pick-id="${b.id}">
+          <button type="button" class="result-item" data-pick-type="bus" data-pick-id="${b.id}">
             <div class="result-main">
-              <div class="result-title">${escapeHtml(b.name)}</div>
-              <div class="result-sub">一般 ${b.generalBikes} · 電輔 ${b.electricBikes} · 可還 ${b.availableReturn}</div>
+              <div class="result-title">🚌 ${escapeHtml(b.routeName)} · ${escapeHtml(b.plateNumb)}</div>
+              <div class="result-sub">${escapeHtml(b.direction)} · 鄰近 ${escapeHtml(b.nextStop)}</div>
             </div>
-            <span class="result-badge bike">可借 ${b.availableRent}</span>
+            <span class="result-badge">${b.speed} km/h</span>
           </button>`
         )
         .join('');
-    } else if (state.activeTab === 'parking') {
-      html = s.parking
-        .filter((p) => !q || p.name.toLowerCase().includes(q) || p.road.toLowerCase().includes(q))
+    } else if (state.activeTab === 'lrt') {
+      html = s.lrtTrains
+        .filter((t) => !q || t.trainNo.toLowerCase().includes(q) || t.currentStation.toLowerCase().includes(q))
         .map(
-          (p) => `
-          <button type="button" class="result-item" data-pick-type="parking" data-pick-id="${p.id}">
+          (t) => `
+          <button type="button" class="result-item" data-pick-type="lrt" data-pick-id="${t.id}">
             <div class="result-main">
-              <div class="result-title">${escapeHtml(p.name)}</div>
-              <div class="result-sub">${escapeHtml(p.kind)} · ${escapeHtml(p.road)}</div>
+              <div class="result-title">🚈 ${escapeHtml(t.trainNo)} · ${escapeHtml(t.status)}</div>
+              <div class="result-sub">${escapeHtml(t.direction)}</div>
             </div>
-            <span class="result-badge ${p.isFull ? 'congested' : 'parking'}">${p.isFull ? '已滿位' : `空位 ${p.availableSpaces}`}</span>
+            <span class="result-badge">${t.speed} km/h</span>
           </button>`
         )
         .join('');
-    } else if (state.activeTab === 'eta') {
-      const mrtHtml = s.mrtStations
+    } else if (state.activeTab === 'mrt') {
+      html = (s.mrtStations || [])
         .filter((m) => !q || m.name.toLowerCase().includes(q) || m.stationId.toLowerCase().includes(q))
-        .map(
-          (m) => `
+        .map((m) => {
+          const n = m.arrivals?.[0]?.estimateMin ?? '--';
+          const so = m.arrivals?.[1]?.estimateMin ?? '--';
+          return `
           <button type="button" class="result-item" data-pick-type="mrt_station" data-pick-id="${m.stationId}">
             <div class="result-main">
-              <div class="result-title">🚇 捷運 ${escapeHtml(m.stationId)} ${escapeHtml(m.name)}</div>
-              <div class="result-sub">KRTC 雙向看板（無即時列車 GPS）</div>
+              <div class="result-title">🚇 ${escapeHtml(m.stationId)} ${escapeHtml(m.name)}</div>
+              <div class="result-sub">到站看板（非列車位置）· 北${n}分 / 南${so}分</div>
             </div>
-            <span class="result-badge eta">${Math.round((m.soonestSec || 120) / 60)} 分</span>
-          </button>`
-        )
-        .join('');
-      const lrtHtml = s.lrtStations
-        .filter((st) => !q || st.name.toLowerCase().includes(q) || st.stationId.toLowerCase().includes(q))
-        .map(
-          (st) => `
-          <button type="button" class="result-item" data-pick-type="lrt_station" data-pick-id="${st.stationId}">
-            <div class="result-main">
-              <div class="result-title">🚈 輕軌 ${escapeHtml(st.stationId)} ${escapeHtml(st.name)}</div>
-              <div class="result-sub">順行 ${st.nextClockwiseMin} 分 · 逆行 ${st.nextCounterMin} 分</div>
-            </div>
-            <span class="result-badge">雙向</span>
-          </button>`
-        )
-        .join('');
-      const busHtml = s.busStops
-        .filter((st) => !q || st.name.toLowerCase().includes(q) || st.routes.some((r) => r.toLowerCase().includes(q)))
-        .map((st) => {
-          const eta = st.soonestSec !== null ? (st.soonestSec <= 60 ? '進站中' : `${Math.round(st.soonestSec / 60)} 分`) : '無預估';
-          return `
-          <button type="button" class="result-item" data-pick-type="bus_stop" data-pick-id="${st.stopId}">
-            <div class="result-main">
-              <div class="result-title">🚏 ${escapeHtml(st.name)}</div>
-              <div class="result-sub">${escapeHtml(st.routes.join(' / '))}</div>
-            </div>
-            <span class="result-badge eta">${eta}</span>
+            <span class="result-badge congested">看板</span>
           </button>`;
         })
-        .join('');
-      html = mrtHtml + lrtHtml + busHtml;
-    } else if (state.activeTab === 'vd') {
-      html = s.vdDetectors
-        .filter((d) => !q || d.name.toLowerCase().includes(q) || d.road.toLowerCase().includes(q))
-        .map(
-          (d) => `
-          <button type="button" class="result-item" data-pick-type="vd" data-pick-id="${d.id}">
-            <div class="result-main">
-              <div class="result-title">${escapeHtml(d.name)}</div>
-              <div class="result-sub">${escapeHtml(d.dir)} · 5 分鐘 ${d.volume5Min} 輛次</div>
-            </div>
-            <span class="result-badge ${d.level}">${d.speed} km/h</span>
-          </button>`
-        )
-        .join('');
-    } else if (state.activeTab === 'traffic') {
-      html = s.roadSections
-        .filter((r) => !q || r.name.toLowerCase().includes(q) || r.road.toLowerCase().includes(q))
-        .map(
-          (r) => `
-          <button type="button" class="result-item" data-pick-type="traffic" data-pick-id="${r.id}">
-            <div class="result-main">
-              <div class="result-title">${escapeHtml(r.name)}</div>
-              <div class="result-sub">均速 ${r.speed} km/h · 旅行時間約 ${r.travelTimeSec} 秒</div>
-            </div>
-            <span class="result-badge ${r.level}">${escapeHtml(r.levelLabel)}</span>
-          </button>`
-        )
         .join('');
     }
 
     els.searchResultList.innerHTML =
-      html || '<div class="meta-line" style="padding:16px 4px;">博愛路廊 500m 範圍內查無符合項目。</div>';
+      html || '<div class="meta-line" style="padding:16px 4px;">查無符合的公車、輕軌或捷運站。</div>';
   }
 
   function openDetail(type, item) {
-    const id = item.id || item.stopId || item.stationId;
+    const id = item.id || item.stationId;
     state.selected = { type, id };
     state.following = false;
     renderDetailContent(type, item);
@@ -477,8 +335,7 @@
         <div class="telemetry-list">
           <div class="telemetry-row"><span>行駛狀態</span><strong>${escapeHtml(item.status)}</strong></div>
           <div class="telemetry-row"><span>鄰近站牌</span><strong>${escapeHtml(item.nextStop)}</strong></div>
-          <div class="telemetry-row"><span>行經道路</span><strong>${escapeHtml(item.road)}</strong></div>
-          <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}（延遲 ${item.delaySec} 秒）</strong></div>
+          <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
         </div>`;
     } else if (type === 'lrt') {
       els.detailContent.innerHTML = `
@@ -494,89 +351,22 @@
           <div class="telemetry-row"><span>下一車站</span><strong>${escapeHtml(item.nextStation)}</strong></div>
           <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
         </div>`;
-    } else if (type === 'bike') {
-      els.detailContent.innerHTML = `
-        <span class="detail-badge" style="color:var(--c-bike);background:rgba(163,230,53,0.16)">YouBike 2.0</span>
-        <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
-        <div class="detail-sub">${escapeHtml(item.road)}</div>
-        <div class="detail-kpi-grid">
-          <div class="detail-kpi-box"><div class="detail-kpi-label">可借車輛</div><div class="detail-kpi-val" style="color:var(--c-bike)">${item.availableRent} <span style="font-size:14px">輛</span></div></div>
-          <div class="detail-kpi-box"><div class="detail-kpi-label">可還空位</div><div class="detail-kpi-val">${item.availableReturn} <span style="font-size:14px">格</span></div></div>
-        </div>
-        <div class="telemetry-list">
-          <div class="telemetry-row"><span>YouBike 2.0 一般車</span><strong>${item.generalBikes} 輛</strong></div>
-          <div class="telemetry-row"><span>YouBike 2.0E 電輔車</span><strong>${item.electricBikes} 輛</strong></div>
-          <div class="telemetry-row"><span>總車柱數</span><strong>${item.capacity} 格</strong></div>
-          <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
-        </div>`;
-    } else if (type === 'parking') {
-      els.detailContent.innerHTML = `
-        <span class="detail-badge" style="color:var(--c-parking);background:rgba(96,165,250,0.18)">${escapeHtml(item.kind)}</span>
-        <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
-        <div class="detail-sub">${escapeHtml(item.road)}</div>
-        <div class="detail-kpi-grid">
-          <div class="detail-kpi-box"><div class="detail-kpi-label">剩餘空位</div><div class="detail-kpi-val" style="color:${item.isFull ? 'var(--c-congested)' : 'var(--c-parking)'}">${item.availableSpaces} <span style="font-size:14px">格</span></div></div>
-          <div class="detail-kpi-box"><div class="detail-kpi-label">總格位數</div><div class="detail-kpi-val">${item.totalSpaces} <span style="font-size:14px">格</span></div></div>
-        </div>
-        <div class="telemetry-list">
-          <div class="telemetry-row"><span>收費標準</span><strong>${escapeHtml(item.fare)}</strong></div>
-          <div class="telemetry-row"><span>目前狀態</span><strong>${item.isFull ? '已滿位' : '尚有車位'}</strong></div>
-          <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
-        </div>`;
-    } else if (type === 'vd') {
-      els.detailContent.innerHTML = `
-        <span class="detail-badge">VD 車流偵測 · ${escapeHtml(item.levelLabel)}</span>
-        <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
-        <div class="detail-sub">${escapeHtml(item.road)}（${escapeHtml(item.dir)}）</div>
-        <div class="detail-kpi-grid">
-          <div class="detail-kpi-box"><div class="detail-kpi-label">偵測均速</div><div class="detail-kpi-val">${item.speed} <span style="font-size:14px">km/h</span></div></div>
-          <div class="detail-kpi-box"><div class="detail-kpi-label">5 分鐘流量</div><div class="detail-kpi-val">${item.volume5Min} <span style="font-size:14px">輛</span></div></div>
-        </div>
-        <div class="telemetry-list">
-          <div class="telemetry-row"><span>偵測點編號</span><strong>${escapeHtml(item.id)}</strong></div>
-          <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
-        </div>`;
-    } else if (type === 'traffic') {
-      els.detailContent.innerHTML = `
-        <span class="detail-badge">路段路況 · ${escapeHtml(item.levelLabel)}</span>
-        <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
-        <div class="detail-kpi-grid">
-          <div class="detail-kpi-box"><div class="detail-kpi-label">路段均速</div><div class="detail-kpi-val">${item.speed} <span style="font-size:14px">km/h</span></div></div>
-          <div class="detail-kpi-box"><div class="detail-kpi-label">預估旅行時間</div><div class="detail-kpi-val">${item.travelTimeSec} <span style="font-size:14px">秒</span></div></div>
-        </div>
-        <div class="telemetry-list">
-          <div class="telemetry-row"><span>路段編號</span><strong>${escapeHtml(item.id)}</strong></div>
-          <div class="telemetry-row"><span>更新時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
-        </div>`;
-    } else if (type === 'mrt_station' || type === 'lrt_station') {
-      const isMrt = type === 'mrt_station';
+    } else if (type === 'mrt_station') {
       const rows = (item.arrivals || [])
         .map(
           (a) => `
           <div class="eta-row">
-            <div><strong>${escapeHtml(a.direction)}</strong><div class="meta-line">${escapeHtml(a.status)}</div></div>
+            <div><strong>${escapeHtml(a.direction)}</strong><div class="meta-line">KRTC 到站看板</div></div>
             <span class="eta-time">${a.estimateMin !== null ? `約 ${a.estimateMin} 分` : '進站中'}</span>
           </div>`
         )
         .join('');
       els.detailContent.innerHTML = `
-        <span class="detail-badge" style="color:${isMrt ? 'var(--c-congested)' : 'var(--c-lrt)'}">${isMrt ? '高雄捷運紅線看板' : '環狀輕軌車站看板'} · ${escapeHtml(item.stationId)}</span>
-        <h2 class="detail-heading">${escapeHtml(item.stationId)} ${escapeHtml(item.name)}</h2>
+        <span class="detail-badge" style="color:var(--c-congested);background:rgba(244,63,94,0.16)">到站看板，非列車位置 · ${escapeHtml(item.stationId)}</span>
+        <h2 class="detail-heading">捷運 ${escapeHtml(item.stationId)} ${escapeHtml(item.name)}</h2>
         <div class="detail-sub">${escapeHtml(item.address)}</div>
         ${rows}
-        ${isMrt ? `<div class="meta-line">${escapeHtml(item.note)}</div>` : `<div class="telemetry-list"><div class="telemetry-row"><span>首班／末班</span><strong>${escapeHtml(item.firstTrain)} — ${escapeHtml(item.lastTrain)}</strong></div></div>`}`;
-    } else if (type === 'bus_stop') {
-      const rows = (item.arrivals || [])
-        .map((a) => {
-          const label = a.stopStatus === 0 && typeof a.estimateSec === 'number' ? (a.estimateSec <= 60 ? '即將進站' : `約 ${Math.round(a.estimateSec / 60)} 分`) : a.statusLabel;
-          return `<div class="eta-row"><div><strong>${escapeHtml(a.routeName)}</strong><div class="meta-line">${escapeHtml(a.direction)}</div></div><span class="eta-time">${escapeHtml(label)}</span></div>`;
-        })
-        .join('');
-      els.detailContent.innerHTML = `
-        <span class="detail-badge" style="color:var(--c-eta);background:rgba(192,132,252,0.18)">公車站牌預估 (N1)</span>
-        <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
-        <div class="detail-sub">${escapeHtml(item.road)}</div>
-        ${rows}`;
+        <div class="mrt-honest-note">※ TDX 未提供高雄捷運即時列車 GPS，此處僅顯示固定車站雙向到站分鐘數，不模擬移動列車。</div>`;
     }
   }
 
@@ -585,12 +375,13 @@
     const isVehicle = state.selected.type === 'bus' || state.selected.type === 'lrt';
     els.btnDetailAction.textContent = isVehicle
       ? state.following ? '停止跟隨車輛' : '鏡頭跟隨車輛'
-      : '重新定位至目標';
+      : '重新定位至車站';
   }
 
   function bindEvents() {
     els.btnModeToggle.addEventListener('click', () => {
-      state.mode = state.mode === 'demo' ? (state.config?.hasTdxCredentials ? 'live' : 'auto') : 'demo';
+      if (!state.config?.hasTdxCredentials) return;
+      state.mode = state.mode === 'demo' ? 'live' : 'demo';
       fetchSnapshot();
     });
     els.btnRefreshNow.addEventListener('click', () => fetchSnapshot());
@@ -602,18 +393,15 @@
     els.btnExpandLeft.addEventListener('click', () => setLeftCollapsed(false));
     els.mobileDrawerHandle.addEventListener('click', closeMobileDrawer);
 
-    // 點擊 6 列標題進入對應分類清單
     document.querySelectorAll('[data-open-tab]').forEach((btn) => {
       btn.addEventListener('click', () => openSearch(btn.dataset.openTab));
     });
 
-    // 點擊 VD 長條圖直接飛往該偵測點
-    els.vdHistogram.addEventListener('click', (e) => {
-      const bar = e.target.closest('[data-vd-id]');
-      if (bar) mapEngine?.selectEntity('vd', bar.dataset.vdId, true);
+    els.mrtBoardSummary.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-mrt]');
+      if (btn) mapEngine?.selectEntity('mrt_station', btn.dataset.pickMrt, true);
     });
 
-    // 眼睛圖層開關
     document.querySelectorAll('[data-layer-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.layerToggle;
@@ -624,7 +412,6 @@
       });
     });
 
-    // 搜尋與清單
     els.btnOpenSearch.addEventListener('click', () => openSearch(state.activeTab));
     els.btnBackOverviewFromSearch.addEventListener('click', () => showDrawerView('overview'));
     els.btnCloseSearch.addEventListener('click', () => (isMobile() ? closeMobileDrawer() : showDrawerView('overview')));
@@ -636,8 +423,9 @@
       btn.addEventListener('click', () => {
         state.activeTab = btn.dataset.tab;
         document.querySelectorAll('.tab-btn').forEach((b) => {
-          b.classList.toggle('active', b === btn);
-          b.setAttribute('aria-selected', String(b === btn));
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
         });
         renderSearchList();
       });
@@ -647,7 +435,6 @@
       if (itemEl) mapEngine?.selectEntity(itemEl.dataset.pickType, itemEl.dataset.pickId, true);
     });
 
-    // 詳情操作
     els.btnBackFromDetail.addEventListener('click', () => {
       state.following = false;
       mapEngine?.clearSelection();
@@ -670,20 +457,6 @@
       }
     });
 
-    // 右上提醒
-    els.btnToggleAlerts.addEventListener('click', () => {
-      state.alertsCollapsed = !state.alertsCollapsed;
-      els.alertsBody.classList.toggle('hidden', state.alertsCollapsed);
-      els.btnToggleAlerts.textContent = state.alertsCollapsed ? '+' : '−';
-    });
-    els.alertsList.addEventListener('click', (e) => {
-      const card = e.target.closest('[data-alert-type]');
-      if (!card) return;
-      if (card.dataset.alertType === 'preset') activatePreset(card.dataset.alertId);
-      else mapEngine?.selectEntity(card.dataset.alertType, card.dataset.alertId, true);
-    });
-
-    // 預設鏡位與工具列
     els.presetButtons.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-preset-id]');
       if (btn) activatePreset(btn.dataset.presetId);
@@ -703,7 +476,6 @@
     els.btnZoomIn.addEventListener('click', () => mapEngine?.zoomBy(1));
     els.btnZoomOut.addEventListener('click', () => mapEngine?.zoomBy(-1));
 
-    // 手機底部快捷列
     els.mobBtnOverview.addEventListener('click', () => {
       if (state.mobileDrawerOpen && !els.viewOverview.classList.contains('hidden')) closeMobileDrawer();
       else showDrawerView('overview');
@@ -716,13 +488,12 @@
     });
     els.mobBtnTheme.addEventListener('click', toggleTheme);
 
-    // 底圖切換
     els.btnEngineMaplibre.addEventListener('click', async () => {
       els.gmapsErrorMsg.classList.add('hidden');
       await mapEngine?.switchEngine('maplibre');
       els.btnEngineMaplibre.classList.add('active');
       els.btnEngineGoogle.classList.remove('active');
-      els.modeBadgePill.textContent = `KHH-CORE — ${state.activePresetId} · TopoExport 3D`;
+      els.modeBadgePill.textContent = 'KHH-CORE · 平面底圖 · TopoExport 3D';
     });
     const applyGoogle = async () => {
       els.gmapsErrorMsg.classList.add('hidden');
@@ -734,12 +505,11 @@
       }
       els.btnEngineGoogle.classList.add('active');
       els.btnEngineMaplibre.classList.remove('active');
-      els.modeBadgePill.textContent = `KHH-BOAI — ${state.activePresetId} · Google Maps`;
+      els.modeBadgePill.textContent = 'KHH-CORE · Google Maps';
     };
     els.btnEngineGoogle.addEventListener('click', applyGoogle);
     els.btnApplyGmapsKey.addEventListener('click', applyGoogle);
 
-    // 快捷鍵
     document.addEventListener('keydown', (e) => {
       if (e.target.matches('input, textarea')) return;
       if (e.key === '/') { e.preventDefault(); openSearch(state.activeTab); }
