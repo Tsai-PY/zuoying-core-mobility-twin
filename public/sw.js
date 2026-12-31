@@ -1,5 +1,5 @@
-const CACHE_NAME = 'zuoying-core-mobility-v6.1';
-const TILE_CACHE = 'zuoying-tiles-v6.1';
+const CACHE_NAME = 'zuoying-core-mobility-v6.2';
+const TILE_CACHE = 'zuoying-tiles-v6.2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,13 +8,7 @@ const APP_SHELL = [
   './js/map-engine.js',
   './js/app.js',
   './data/osm-network.json',
-  './data/baimo-buildings.geojson',
-  './data/baimo-window-lights.geojson',
-  './data/topoexport-terrain.geojson',
   './manifest.webmanifest',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -38,8 +32,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  // 1. Esri 底圖圖磚與 Terrarium 3D 高程圖磚：Cache First，二次開圖 < 1 秒
-  if (url.hostname === 'server.arcgisonline.com' || url.hostname === 's3.amazonaws.com') {
+  // 1. MapLibre CDN 與 Esri 底圖圖磚：Cache First，二次開圖極速 < 0.3 秒
+  if (url.hostname === 'server.arcgisonline.com' || url.hostname === 'cdn.jsdelivr.net') {
     event.respondWith(
       caches.open(TILE_CACHE).then((cache) =>
         cache.match(event.request).then((cached) => {

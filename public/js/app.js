@@ -65,18 +65,34 @@
 
   async function bootstrap() {
     try {
-      try {
-        const cfgRes = await fetch('./api/config');
-        if (!cfgRes.ok) throw new Error('No backend API');
-        state.config = await cfgRes.json();
-        const gisRes = await fetch('./api/static-gis');
-        state.staticGis = await gisRes.json();
-      } catch (_) {
+      const isStaticHost =
+        location.hostname.endsWith('github.io') || location.protocol === 'file:';
+
+      // 平行預載 OSM 路網與白模 3D 建物，並於 GitHub Pages 直接跳過 /api/config 省去一次 404 來回延遲
+      const buildingsPromise = fetch('./data/baimo-buildings.geojson')
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+
+      if (isStaticHost) {
         const osmRes = await fetch('./data/osm-network.json');
         const osmNet = await osmRes.json();
         staticEngine = new window.StaticOsmEngine(osmNet);
         state.config = staticEngine.getConfig();
         state.staticGis = staticEngine.getStaticGis();
+      } else {
+        try {
+          const cfgRes = await fetch('./api/config');
+          if (!cfgRes.ok) throw new Error('No backend API');
+          state.config = await cfgRes.json();
+          const gisRes = await fetch('./api/static-gis');
+          state.staticGis = await gisRes.json();
+        } catch (_) {
+          const osmRes = await fetch('./data/osm-network.json');
+          const osmNet = await osmRes.json();
+          staticEngine = new window.StaticOsmEngine(osmNet);
+          state.config = staticEngine.getConfig();
+          state.staticGis = staticEngine.getStaticGis();
+        }
       }
 
       if (state.config.googleMapsApiKey) els.gmapsKeyInput.value = state.config.googleMapsApiKey;
@@ -88,6 +104,12 @@
 
       renderPresetButtons();
 
+      // 立即先計算首筆快照（純本地同步演算 < 1ms），不等網路即可與地圖同步渲染
+      if (staticEngine) {
+        state.snapshot = staticEngine.getSnapshot();
+        renderAll();
+      }
+
       mapEngine = new window.BoaiCoreMapEngine({
         onSelect: (type, item) => openDetail(type, item),
         onProgress: (pct, msg) => {
@@ -98,7 +120,7 @@
           state.mapReady = true;
           state.mapReadyMs = mapReadyMs;
           if (els.overviewScope) {
-            els.overviewScope.textContent = `平面底圖 · 三運具即時 · 開圖 ${(mapReadyMs / 1000).toFixed(2)}s`;
+            els.overviewScope.textContent = `三運具 · ${(mapReadyMs / 1000).toFixed(2)}s`;
           }
           if (state.snapshot) {
             renderAll();
@@ -118,9 +140,9 @@
           }
         },
       });
-      mapEngine.init(state.staticGis);
+      mapEngine.init(state.staticGis, buildingsPromise);
 
-      await fetchSnapshot();
+      if (!staticEngine) await fetchSnapshot();
       const intervalMs = (state.config.refreshIntervalSec || 15) * 1000;
       setInterval(fetchSnapshot, intervalMs);
     } catch (err) {

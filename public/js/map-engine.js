@@ -133,9 +133,11 @@
       this.lastClusterSync = 0;
     }
 
-    init(staticGis) {
+    init(staticGis, buildingsPromise = null) {
       this.initStartMs = performance.now();
       this.staticGis = staticGis;
+      this.buildingsPromise = buildingsPromise;
+      this.windowLightsLoaded = false;
       this.routeLookup.clear();
       for (const r of staticGis.busRoutes || []) {
         this.routeLookup.set(r.routeId, r.coords);
@@ -143,7 +145,7 @@
       }
       this.klrtCoords = staticGis.klrtTrack?.features?.[0]?.geometry?.coordinates || [];
 
-      this.onProgress?.(40, '初始化平面底圖與 3D 建物…');
+      this.onProgress?.(40, '初始化底圖與 3D 白模…');
       this.initMapLibre();
       this.startAnimationLoop();
     }
@@ -311,10 +313,10 @@
       const w = window.innerWidth;
       const padding =
         w <= 640
-          ? { top: 76, bottom: 92, left: 16, right: 16 }
+          ? { top: 72, bottom: 88, left: 14, right: 14 }
           : w <= 1024
-            ? { top: 82, bottom: 90, left: 340, right: 72 }
-            : { top: 84, bottom: 92, left: 384, right: 86 };
+            ? { top: 78, bottom: 86, left: 196, right: 64 }
+            : { top: 80, bottom: 88, left: 208, right: 76 };
       this.map.fitBounds(
         [
           [b.minLng, b.minLat],
@@ -362,16 +364,44 @@
       });
     }
 
-    /** 建築白模 3D 建物圖層（AO 陰影 + 精確多邊形/巨蛋橢圓穹頂 + 建築輪廓線 + 夜間 GPU 窗光點） */
+    /** 延遲載入夜間窗光點（日間完全不下載 88KB 檔案，夜間才於首屏後載入） */
+    ensureWindowLightsLoaded() {
+      if (this.windowLightsLoaded || !this.map || !this.mapReady) return;
+      this.windowLightsLoaded = true;
+      fetch('./data/baimo-window-lights.geojson')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((geo) => {
+          if (geo && this.map?.getSource('baimo-window-lights')) {
+            this.map.getSource('baimo-window-lights').setData(geo);
+          }
+        })
+        .catch(() => {});
+    }
+
+    /** 建築白模 3D 建物圖層（預載 GeoJSON 零重複請求 + AO 陰影 + 精確多邊形/巨蛋橢圓穹頂 + 夜間延遲載入 GPU 窗光點） */
     addBuildingLayers() {
       const isLight = this.theme === 'light';
       const isMobile = window.innerWidth <= 640;
       const vis = this.layers.buildings ? 'visible' : 'none';
       const nightLightVis = !isLight && this.layers.buildings ? 'visible' : 'none';
       const bH = ['coalesce', ['get', 'h'], 12];
+      const emptyFC = { type: 'FeatureCollection', features: [] };
 
-      this.map.addSource('baimo-buildings', { type: 'geojson', data: './data/baimo-buildings.geojson' });
-      this.map.addSource('baimo-window-lights', { type: 'geojson', data: './data/baimo-window-lights.geojson' });
+      this.map.addSource('baimo-buildings', { type: 'geojson', data: this.buildingsPromise ? emptyFC : './data/baimo-buildings.geojson' });
+      this.map.addSource('baimo-window-lights', { type: 'geojson', data: emptyFC });
+
+      if (this.buildingsPromise) {
+        this.buildingsPromise.then((geo) => {
+          if (geo && this.map?.getSource('baimo-buildings')) {
+            this.map.getSource('baimo-buildings').setData(geo);
+          } else if (this.map?.getSource('baimo-buildings')) {
+            this.map.getSource('baimo-buildings').setData('./data/baimo-buildings.geojson');
+          }
+        });
+      }
+      if (!isLight && this.layers.buildings) {
+        setTimeout(() => this.ensureWindowLightsLoaded(), 120);
+      }
 
       // 0. 地面環境光遮蔽與偏移陰影 (AO / Drop Shadow)
       this.map.addLayer({
@@ -725,7 +755,9 @@
         this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-opacity', isLight ? 0.78 : 0.76);
       }
       if (this.map.getLayer('baimo-window-lights')) {
-        this.map.setLayoutProperty('baimo-window-lights', 'visibility', !isLight && this.layers.buildings ? 'visible' : 'none');
+        const showLights = !isLight && this.layers.buildings;
+        if (showLights) this.ensureWindowLightsLoaded();
+        this.map.setLayoutProperty('baimo-window-lights', 'visibility', showLights ? 'visible' : 'none');
       }
     }
 
@@ -798,7 +830,9 @@
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
           if (this.map.getLayer('baimo-window-lights')) {
-            this.map.setLayoutProperty('baimo-window-lights', 'visibility', visible && this.theme !== 'light' ? 'visible' : 'none');
+            const showLights = visible && this.theme !== 'light';
+            if (showLights) this.ensureWindowLightsLoaded();
+            this.map.setLayoutProperty('baimo-window-lights', 'visibility', showLights ? 'visible' : 'none');
           }
           // 開啟 3D 建物時若目前為俯視角，自動傾斜至 50° 呈現立體感
           if (visible && this.map.getPitch() < 35) {

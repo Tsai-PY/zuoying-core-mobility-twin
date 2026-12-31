@@ -26,13 +26,16 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 
-  <!-- 資源預載（極速開圖） -->
+  <!-- 資源預載（極速開圖：改用台灣節點更快的 jsDelivr CDN + 平行預載 GeoJSON） -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+  <link rel="dns-prefetch" href="https://server.arcgisonline.com">
   <link rel="preload" as="fetch" crossorigin href="./data/osm-network.json">
   <link rel="preload" as="fetch" crossorigin href="./data/baimo-buildings.geojson">
 
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css">
-  <script src="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.js" defer></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.css">
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.js" defer></script>
 
   <link rel="stylesheet" href="./styles.css">
   <script src="./js/static-engine.js" defer></script>
@@ -174,7 +177,7 @@
           <div class="dash-row-head">
             <button type="button" class="dash-title-btn" data-open-tab="mrt">
               <span class="row-icon" style="color:var(--c-congested)" aria-hidden="true">🚇</span>
-              <span class="row-name">高雄捷運紅線</span>
+              <span class="row-name">捷運紅線</span>
               <strong id="kpiMrtCount" class="row-num">2</strong>
               <span class="row-unit">站</span>
               <span class="chevron">›</span>
@@ -198,10 +201,10 @@
 
       <div class="panel-footer">
         <button type="button" id="btnOpenSearch" class="primary-search-btn">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
           </svg>
-          <span>搜尋公車路線、輕軌或捷運站</span>
+          <span>搜尋運具</span>
           <kbd class="kbd-hint hide-mobile">/</kbd>
         </button>
       </div>
