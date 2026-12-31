@@ -232,14 +232,16 @@
       const nowIso = new Date(nowMs).toISOString();
 
       const vdDetectors = this.vdBase.map((d, idx) => {
-        const speed = Number(Math.max(8.5, Math.min(54, d.baseSpeed + Math.sin(nowSec / 40 + idx * 1.1) * 8)).toFixed(1));
-        const volume5Min = Math.max(20, Math.round(48 + (idx % 6) * 16 + Math.sin(nowSec / 55 + idx) * 18));
+        // 平滑低頻波動（週期 240s），避免合成數值劇烈跳動
+        const speed = Number(Math.max(11.0, Math.min(52, d.baseSpeed + Math.sin(nowSec / 120 + idx * 0.85) * 4.5)).toFixed(1));
+        const volume5Min = Math.max(24, Math.round(52 + (idx % 6) * 14 + Math.sin(nowSec / 150 + idx) * 9));
         const st = classify(speed);
-        return { ...d, type: 'vd', speed, volume5Min, level: st.level, levelLabel: st.label, dataTime: nowIso };
+        const congLenM = st.level === 'congested' ? 420 : st.level === 'moderate' ? 240 : 0;
+        return { ...d, type: 'vd', speed, volume5Min, level: st.level, levelLabel: st.label, congestionLengthM: congLenM, source: '模擬合成（OSM 路網）', delaySec: 3, dataTime: nowIso };
       });
 
       const roadSections = this.roadSections.map((sec, idx) => {
-        const speed = Number(Math.max(10, sec.baseSpeed + Math.sin(nowSec / 45 + idx) * 7).toFixed(1));
+        const speed = Number(Math.max(12, sec.baseSpeed + Math.sin(nowSec / 130 + idx * 0.7) * 4.0).toFixed(1));
         const st = classify(speed);
         const mid = sec.coords[Math.floor(sec.coords.length / 2)];
         return { ...sec, type: 'traffic', lng: mid[0], lat: mid[1], speed, level: st.level, levelLabel: st.label, travelTimeSec: Math.round((600 / Math.max(5, speed)) * 3.6), dataTime: nowIso };
@@ -296,17 +298,24 @@
       });
 
       const bikes = this.bikeBase.map((s, idx) => {
-        const availableRent = Math.min(s.capacity - 2, Math.max(0, Math.round(s.capacity * (0.25 + ((Math.sin(nowSec / 120 + idx) + 1) * 0.32)))));
+        // 平滑緩慢潮汐變化（週期 600s），避免可借／可還數值跳動；保留 1–2 站低量警示供視覺辨識
+        const ratio = idx === 2 ? 0.08 : idx === 6 ? 0.92 : 0.32 + ((Math.sin(nowSec / 300 + idx * 0.9) + 1) * 0.22);
+        const availableRent = Math.min(s.capacity, Math.max(0, Math.round(s.capacity * ratio)));
+        const availableReturn = Math.max(0, s.capacity - availableRent);
         const electricBikes = Math.floor(availableRent * 0.28);
         return {
           id: s.stationUid, type: 'bike', name: s.name, road: s.road, lng: s.lng, lat: s.lat, capacity: s.capacity,
-          availableRent, availableReturn: s.capacity - availableRent, generalBikes: availableRent - electricBikes, electricBikes, dataTime: nowIso,
+          availableRent, availableReturn, generalBikes: availableRent - electricBikes, electricBikes,
+          lowAlert: availableRent <= 3 || availableReturn <= 3,
+          source: '模擬合成（YouBike 2.0 站位）', delaySec: 2, dataTime: nowIso,
         };
       });
 
       const parking = this.parkBase.map((p, idx) => {
-        const availableSpaces = idx === 1 ? 0 : Math.max(0, Math.round(p.totalSpaces * (0.45 - Math.sin(nowSec / 180 + idx) * 0.2)));
-        return { ...p, type: 'parking', availableSpaces, isFull: availableSpaces === 0, dataTime: nowIso };
+        const ratio = idx === 1 ? 0 : idx === 4 ? 0.09 : 0.44 - Math.sin(nowSec / 360 + idx) * 0.12;
+        const availableSpaces = Math.max(0, Math.round(p.totalSpaces * ratio));
+        const lowWarning = availableSpaces > 0 && (availableSpaces <= 15 || availableSpaces / (p.totalSpaces || 1) < 0.15);
+        return { ...p, type: 'parking', availableSpaces, isFull: availableSpaces === 0, lowWarning, source: '模擬合成（路外停車場）', delaySec: 4, dataTime: nowIso };
       });
 
       const busStops = this.busStops.map((s, sIdx) => {

@@ -10,7 +10,7 @@
  * 6. 路線線條手動開關（預設關閉），移除干擾視線的 DTM 等高線按鈕（保留底層檔案）；三運具標記永遠置頂不被建物遮擋。
  */
 (function () {
-  const CLUSTER_ZOOM_THRESHOLD = 13.4;
+  const getClusterThreshold = () => (window.innerWidth <= 640 ? 14.3 : 13.9);
 
   function distLocal(a, b) {
     return Math.hypot((b[0] - a[0]) * 102650, (b[1] - a[1]) * 110742);
@@ -77,8 +77,9 @@
           layout: { visibility: isLight ? 'none' : 'visible' },
           paint: {
             'raster-fade-duration': 100,
-            'raster-contrast': 0.16,
-            'raster-brightness-min': 0.06,
+            'raster-contrast': 0.28,
+            'raster-brightness-min': 0.10,
+            'raster-brightness-max': 0.92,
             'raster-saturation': -0.25,
           },
         },
@@ -128,12 +129,13 @@
       this.map = null;
       this.mapReady = false;
       this.routeLookup = new Map();
-      this.vehicleMarkers = new Map();    // 公車 & 輕軌即時標記（放大顯示，縮小時由 GPU 叢集取代）
-      this.lrtStationMarkers = new Map(); // 輕軌 C22–C24 到站看板（TDX 無輕軌 GPS 時顯示真實看板）
-      this.mrtMarkers = new Map();        // 捷運 R14 / R13 固定車站看板標記（不移動）
-      this.bikeMarkers = new Map();       // YouBike 2.0 橘黃色站點與可借／可還標記
-      this.parkingMarkers = new Map();    // 路外停車場空位標記（預設關閉）
-      this.vdMarkers = new Map();         // VD 車流偵測標記（預設關閉）
+      this.vehicleMarkers = new Map();    // 公車 & 輕軌即時標記（含引線、地面投影點、方向箭頭）
+      this.lrtStationMarkers = new Map(); // 輕軌 C22–C24 到站看板
+      this.mrtMarkers = new Map();        // 捷運 R14 / R13 固定車站看板標記
+      this.bikeMarkers = new Map();       // YouBike 2.0 橘黃色站點（含低量紅警示）
+      this.parkingMarkers = new Map();    // 路外停車場空位標記（藍／橘低量／紅滿位）
+      this.vdMarkers = new Map();         // VD 車流偵測標記
+      this.clusterBadges = [];            // 縮小聚合數字標籤（不依賴外部字型 PBF）
       this.gmap = null;
       this.gMarkers = [];
       this.initStartMs = performance.now();
@@ -189,12 +191,13 @@
         this.onProgress?.(78, '載入博愛±800m 區塊底圖與三運具標記…');
         this.addOutsideBlockMask();
         this.addRouteLayers();
+        this.addVdSegmentLayers();
         this.addBuildingLayers();
         this.addTransitClusterLayers();
         this.mapReady = true;
 
-        // 預設初始鏡頭自動框住整個「大順—新莊仔 × 博愛 ±800m」區塊，確保開圖即完整可見
-        this.fitWholeBlock(false);
+        // P0：預設鏡位放大讓 3D 白模與高雄巨蛋佔畫面主體（筆電/iPad/手機依螢幕自適應）
+        this.applyHeroDefaultView(false);
 
         requestAnimationFrame(() => {
           const elapsedMs = Math.round(performance.now() - this.initStartMs);
@@ -207,6 +210,10 @@
       this.map.on('move', () => {
         const c = this.map.getCenter();
         this.onCameraChange?.({ lng: c.lng, lat: c.lat, zoom: this.map.getZoom() });
+      });
+
+      this.map.on('moveend', () => {
+        this.syncClusterBadges();
       });
 
       this.map.on('zoom', () => {
@@ -313,6 +320,28 @@
       });
     }
 
+    /** P0：預設放大白模佔畫面主體（聚焦高雄巨蛋—博愛二路—凹子底立體核心） */
+    applyHeroDefaultView(animate = true) {
+      if (!this.map) return;
+      const w = window.innerWidth;
+      const isMobile = w <= 640;
+      const center = isMobile ? [120.3022, 22.6656] : [120.3016, 22.6658];
+      const zoom = isMobile ? 14.5 : w <= 1024 ? 14.8 : 15.1;
+      const padding = isMobile
+        ? { top: 64, bottom: 86, left: 10, right: 10 }
+        : w <= 1024
+          ? { top: 72, bottom: 80, left: 330, right: 64 }
+          : { top: 76, bottom: 82, left: 360, right: 76 };
+      this.map.easeTo({
+        center,
+        zoom,
+        pitch: this.layers.buildings ? 54 : 26,
+        bearing: -12,
+        padding,
+        duration: animate ? 700 : 0,
+      });
+    }
+
     /** 依裝置尺寸自動完整框住整個「大順路—新莊仔路 × 博愛路 ±800m」區塊，並保持 3D 立體傾角 */
     fitWholeBlock(animate = true) {
       if (!this.map || !this.staticGis) return;
@@ -322,8 +351,8 @@
         w <= 640
           ? { top: 72, bottom: 88, left: 14, right: 14 }
           : w <= 1024
-            ? { top: 78, bottom: 86, left: 196, right: 64 }
-            : { top: 80, bottom: 88, left: 208, right: 76 };
+            ? { top: 78, bottom: 86, left: 332, right: 64 }
+            : { top: 80, bottom: 88, left: 362, right: 76 };
       this.map.fitBounds(
         [
           [b.minLng, b.minLat],
@@ -333,9 +362,10 @@
       );
     }
 
-    /** 真實 OSM 路線線條圖層（公車 / 環狀輕軌 / 捷運紅線；預設關閉，可由進階圖層手動開啟） */
+    /** 真實 OSM 路線線條圖層（高對比雙層外框＋色線，預設關閉，可由統一圖層面板開啟） */
     addRouteLayers() {
       const vis = this.layers.routes ? 'visible' : 'none';
+      const isLight = this.theme === 'light';
       const busFeatures = (this.staticGis.busRoutes || []).map((r) => ({
         type: 'Feature',
         properties: { name: r.routeName, kind: 'bus' },
@@ -348,26 +378,80 @@
       this.map.addSource('src-routes-klrt', { type: 'geojson', data: { type: 'FeatureCollection', features: klrtFeatures } });
       this.map.addSource('src-routes-mrt', { type: 'geojson', data: { type: 'FeatureCollection', features: mrtFeatures } });
 
+      const casingColor = isLight ? '#ffffff' : '#0b0f17';
+      this.map.addLayer({
+        id: 'lyr-routes-bus-casing',
+        type: 'line',
+        source: 'src-routes-bus',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': casingColor, 'line-width': 5.0, 'line-opacity': 0.72 },
+      });
       this.map.addLayer({
         id: 'lyr-routes-bus',
         type: 'line',
         source: 'src-routes-bus',
         layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#0ea5e9', 'line-width': 2.2, 'line-opacity': 0.65 },
+        paint: { 'line-color': '#0284c7', 'line-width': 2.8, 'line-opacity': 0.88 },
+      });
+      this.map.addLayer({
+        id: 'lyr-routes-klrt-casing',
+        type: 'line',
+        source: 'src-routes-klrt',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': casingColor, 'line-width': 6.6, 'line-opacity': 0.82 },
       });
       this.map.addLayer({
         id: 'lyr-routes-klrt',
         type: 'line',
         source: 'src-routes-klrt',
         layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#10b981', 'line-width': 3.2, 'line-opacity': 0.85 },
+        paint: { 'line-color': '#10b981', 'line-width': 4.0, 'line-opacity': 0.95 },
       });
       this.map.addLayer({
         id: 'lyr-routes-mrt',
         type: 'line',
         source: 'src-routes-mrt',
         layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#f43f5e', 'line-width': 3.2, 'line-dasharray': [4, 2], 'line-opacity': 0.82 },
+        paint: { 'line-color': '#e11d48', 'line-width': 4.2, 'line-dasharray': [3.5, 2], 'line-opacity': 0.92 },
+      });
+    }
+
+    /** P1：VD 車流路段化圖層（線形方向＋壅塞色帶＋依壅塞加粗線寬） */
+    addVdSegmentLayers() {
+      const vis = this.layers.vd ? 'visible' : 'none';
+      this.map.addSource('src-vd-segments', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      this.map.addLayer({
+        id: 'lyr-vd-segments-casing',
+        type: 'line',
+        source: 'src-vd-segments',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#0f172a', 'line-width': 8.5, 'line-opacity': 0.5 },
+      });
+      this.map.addLayer({
+        id: 'lyr-vd-segments',
+        type: 'line',
+        source: 'src-vd-segments',
+        layout: { visibility: vis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': [
+            'match',
+            ['get', 'level'],
+            'congested', '#f43f5e',
+            'moderate', '#fb923c',
+            '#2dd4bf',
+          ],
+          'line-width': [
+            'match',
+            ['get', 'level'],
+            'congested', 6.0,
+            'moderate', 5.0,
+            4.0,
+          ],
+          'line-opacity': 0.92,
+        },
       });
     }
 
@@ -478,7 +562,22 @@
         },
       });
 
-      // 4. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示；已依專家意見移除藍色建物輪廓線，只保留建物面與陰影）
+      // 4. 夜間地標穹頂專屬柔銀輪廓（P2：僅夜間且僅套用於高雄巨蛋地標，保留地標剪影；一般建物維持無藍線）
+      this.map.addLayer({
+        id: 'baimo-landmark-rim',
+        type: 'line',
+        source: 'baimo-buildings',
+        minzoom: 13.0,
+        filter: ['==', ['get', 'lm'], 1],
+        layout: { visibility: nightLightVis },
+        paint: {
+          'line-color': '#cbd5e1',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 16, 1.3],
+          'line-opacity': 0.36,
+        },
+      });
+
+      // 5. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示）
       this.map.addLayer({
         id: 'baimo-window-lights',
         type: 'circle',
@@ -494,27 +593,28 @@
       });
     }
 
-    /** 縮小地圖時的 GPU 三運具聚合圓球（zoom < 14.3 自動啟用聚合，點擊自動放大展開） */
+    /** 縮小地圖時的 GPU 聚合圓球 + 數字計數標籤（zoom < 門檻自動聚合，點擊自動放大展開） */
     addTransitClusterLayers() {
+      const threshold = getClusterThreshold();
       this.map.addSource('src-transit-cluster', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
         cluster: true,
         clusterMaxZoom: 15,
-        clusterRadius: 48,
+        clusterRadius: 52,
       });
 
       this.map.addLayer({
         id: 'lyr-transit-cluster',
         type: 'circle',
         source: 'src-transit-cluster',
-        maxzoom: CLUSTER_ZOOM_THRESHOLD,
+        maxzoom: threshold,
         paint: {
-          'circle-color': ['case', ['has', 'point_count'], '#0ea5e9', ['get', 'color']],
-          'circle-radius': ['case', ['has', 'point_count'], ['step', ['get', 'point_count'], 16, 6, 22], 9],
+          'circle-color': ['case', ['has', 'point_count'], '#0d9488', ['get', 'color']],
+          'circle-radius': ['case', ['has', 'point_count'], ['step', ['get', 'point_count'], 17, 6, 22, 15, 27], 10],
           'circle-stroke-width': 2.5,
           'circle-stroke-color': '#ffffff',
-          'circle-opacity': 0.95,
+          'circle-opacity': 0.94,
         },
       });
 
@@ -528,19 +628,58 @@
         const f = e.features?.[0];
         if (!f) return;
         if (f.properties.cluster) {
-          this.flyTo(f.geometry.coordinates[0], f.geometry.coordinates[1], CLUSTER_ZOOM_THRESHOLD + 0.8, 52);
+          this.flyTo(f.geometry.coordinates[0], f.geometry.coordinates[1], threshold + 0.9, 52);
         } else {
           this.selectEntity(f.properties.entityType, f.properties.id, true);
         }
       });
     }
 
+    /** 繪製聚合圓球上的數字計數（純輕量 DOM，免外部字型檔即可精準顯示每個群組點數） */
+    syncClusterBadges() {
+      for (const m of this.clusterBadges) m.remove();
+      this.clusterBadges = [];
+      if (!this.map || !this.mapReady) return;
+      const threshold = getClusterThreshold();
+      if (this.map.getZoom() >= threshold) return;
+      const rendered = this.map.queryRenderedFeatures({ layers: ['lyr-transit-cluster'] }) || [];
+      const seen = new Set();
+      for (const f of rendered) {
+        const count = f.properties?.point_count;
+        if (!count) continue;
+        const cid = f.properties.cluster_id;
+        if (seen.has(cid)) continue;
+        seen.add(cid);
+        const el = document.createElement('span');
+        el.className = 'cluster-count-badge';
+        el.textContent = String(count);
+        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat(f.geometry.coordinates)
+          .addTo(this.map);
+        this.clusterBadges.push(marker);
+      }
+    }
+
     updateZoomClusteringVisibility() {
       if (!this.map) return;
-      const showIndividual = this.map.getZoom() >= CLUSTER_ZOOM_THRESHOLD;
-      const display = showIndividual ? 'inline-flex' : 'none';
+      const z = this.map.getZoom();
+      const threshold = getClusterThreshold();
+      const showIndividual = z >= threshold;
+      const display = showIndividual ? 'flex' : 'none';
       for (const mapObj of [this.vehicleMarkers, this.lrtStationMarkers, this.mrtMarkers, this.bikeMarkers, this.parkingMarkers, this.vdMarkers]) {
         for (const entry of mapObj.values()) entry.el.style.display = display;
+      }
+      // P2：標籤尺寸隨縮放層級平滑分級揭露
+      const stage = document.getElementById('mapStage');
+      if (stage) {
+        stage.classList.toggle('zoom-mid', z >= threshold && z < 15.0);
+        stage.classList.toggle('zoom-near', z >= 15.0);
+      }
+      if (showIndividual && this.clusterBadges.length) {
+        for (const m of this.clusterBadges) m.remove();
+        this.clusterBadges = [];
+      } else if (!showIndividual) {
+        this.syncClusterBadges();
       }
     }
 
@@ -611,14 +750,15 @@
         }
       }
 
-      // 3. YouBike 2.0 站點與可租／可還數量標記
+      // 3. YouBike 2.0 站點與可租／可還數量標記（P1：低量 <=3 顯示警示紅框）
       const activeBikeKeys = new Set();
       if (this.layers.bikes) {
         for (const bk of snapshot.bikes || []) {
           const key = `bike:${bk.id}`;
           activeBikeKeys.add(key);
-          const label = `🚲 借${bk.availableRent}/還${bk.availableReturn}`;
-          this.upsertBikeMarker(key, bk, label);
+          const isLow = bk.availableRent <= 3 || bk.availableReturn <= 3;
+          const label = isLow ? `⚠ 借${bk.availableRent}/還${bk.availableReturn}` : `🚲 借${bk.availableRent}/還${bk.availableReturn}`;
+          this.upsertBikeMarker(key, bk, label, isLow);
         }
       }
       for (const [key, entry] of this.bikeMarkers.entries()) {
@@ -628,14 +768,15 @@
         }
       }
 
-      // 4. 路外停車場空位標記（預設關閉，可一鍵開啟）
+      // 4. 路外停車場空位標記（P1：正常藍／低量 <=15 橘警示／滿位紅警示）
       const activeParkKeys = new Set();
       if (this.layers.parking) {
         for (const pk of snapshot.parking || []) {
           const key = `parking:${pk.id}`;
           activeParkKeys.add(key);
-          const cls = pk.isFull ? 'parking full' : 'parking';
-          const label = pk.isFull ? '🅿 滿位' : `🅿 空${pk.availableSpaces}`;
+          const isLow = !pk.isFull && (pk.availableSpaces <= 15 || (pk.totalSpaces > 0 && pk.availableSpaces / pk.totalSpaces < 0.15));
+          const cls = pk.isFull ? 'parking full' : isLow ? 'parking low' : 'parking';
+          const label = pk.isFull ? '🅿 滿位' : isLow ? `⚠ 空${pk.availableSpaces}` : `🅿 空${pk.availableSpaces}`;
           this.upsertSimpleMarker(this.parkingMarkers, key, pk, 'parking', pk.id, cls, label, `${pk.name}（剩餘 ${pk.availableSpaces}/${pk.totalSpaces} 格）`);
         }
       }
@@ -643,16 +784,43 @@
         if (!activeParkKeys.has(key)) { entry.marker.remove(); this.parkingMarkers.delete(key); }
       }
 
-      // 5. VD 車流偵測標記（預設關閉，可一鍵開啟）
+      // 5. VD 車流偵測標記 + 路段化線形壅塞色帶（P1）
       const activeVdKeys = new Set();
+      const vdSegFeatures = [];
       if (this.layers.vd) {
         for (const vd of snapshot.vdDetectors || []) {
           const key = `vd:${vd.id}`;
           activeVdKeys.add(key);
           const label = vd.speed > 0 ? `📡 ${vd.speed}km/h` : `📡 ${vd.name}`;
-          this.upsertSimpleMarker(this.vdMarkers, key, vd, 'vd', vd.id, 'vd', label, `${vd.name}（均速 ${vd.speed} km/h，5分鐘 ${vd.volume5Min} 輛）`);
+          this.upsertSimpleMarker(this.vdMarkers, key, vd, 'vd', vd.id, `vd ${vd.level || 'smooth'}`, label, `${vd.name}（均速 ${vd.speed} km/h，5分鐘 ${vd.volume5Min} 輛）`);
+        }
+        // 若有 roadSections 直接呈現真實道路段；否則依 VD 偵測點沿南北／東西生成 220m 路段色帶
+        if (snapshot.roadSections && snapshot.roadSections.length > 0) {
+          for (const sec of snapshot.roadSections) {
+            if (!sec.coords || sec.coords.length < 2) continue;
+            vdSegFeatures.push({
+              type: 'Feature',
+              properties: { level: sec.level || 'smooth', speed: sec.speed, name: sec.name },
+              geometry: { type: 'LineString', coordinates: sec.coords },
+            });
+          }
+        } else {
+          for (const vd of snapshot.vdDetectors || []) {
+            vdSegFeatures.push({
+              type: 'Feature',
+              properties: { level: vd.level || 'smooth', speed: vd.speed, name: vd.name },
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [vd.lng - 0.0009, vd.lat - 0.0002],
+                  [vd.lng + 0.0009, vd.lat + 0.0002],
+                ],
+              },
+            });
+          }
         }
       }
+      this.map.getSource('src-vd-segments')?.setData({ type: 'FeatureCollection', features: vdSegFeatures });
       for (const [key, entry] of this.vdMarkers.entries()) {
         if (!activeVdKeys.has(key)) { entry.marker.remove(); this.vdMarkers.delete(key); }
       }
@@ -721,106 +889,136 @@
       this.map.getSource('src-transit-cluster')?.setData({ type: 'FeatureCollection', features });
     }
 
+    /** 建立懸浮標記總成：膠囊標籤＋垂直引線＋地面投影點（不壓屋頂，動態車輛附方向箭頭） */
+    createPinElement(cls, label, tip, heading = null, onClick) {
+      const wrap = document.createElement('div');
+      wrap.className = `pin-wrap pin-${cls.split(' ')[0]}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `map-pill transit-top ${cls}`;
+      if (tip) btn.title = tip;
+      if (typeof heading === 'number') {
+        const arrow = document.createElement('span');
+        arrow.className = 'pin-arrow';
+        arrow.textContent = '▲';
+        arrow.style.transform = `rotate(${Math.round(heading)}deg)`;
+        btn.appendChild(arrow);
+      }
+      const txt = document.createElement('span');
+      txt.className = 'pin-text';
+      txt.textContent = label;
+      btn.appendChild(txt);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick?.();
+      });
+      const stem = document.createElement('span');
+      stem.className = 'pin-stem';
+      const dot = document.createElement('span');
+      dot.className = 'pin-dot';
+      wrap.appendChild(btn);
+      wrap.appendChild(stem);
+      wrap.appendChild(dot);
+      return { wrap, btn, txt };
+    }
+
     upsertVehicleMarker(key, item, cls, label, pathCoords) {
       let entry = this.vehicleMarkers.get(key);
       if (!entry) {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = `map-pill transit-top ${cls}`;
-        el.textContent = label;
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.selectEntity(item.type, item.id, true);
-        });
-        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+        const { wrap, btn, txt } = this.createPinElement(
+          cls,
+          label,
+          `${item.routeName || item.trainNo} · ${item.speed} km/h`,
+          item.heading ?? 0,
+          () => this.selectEntity(item.type, item.id, true)
+        );
+        const marker = new window.maplibregl.Marker({ element: wrap, anchor: 'bottom' })
           .setLngLat([item.lng, item.lat])
           .addTo(this.map);
-        entry = { marker, el, curLng: item.lng, curLat: item.lat, targetLng: item.lng, targetLat: item.lat, item, pathCoords, cls };
+        entry = { marker, el: wrap, btn, txt, curLng: item.lng, curLat: item.lat, targetLng: item.lng, targetLat: item.lat, item, pathCoords, cls };
         this.vehicleMarkers.set(key, entry);
       } else {
-        entry.el.textContent = label;
+        entry.txt.textContent = label;
+        const arrow = entry.btn.querySelector('.pin-arrow');
+        if (arrow && typeof item.heading === 'number') arrow.style.transform = `rotate(${Math.round(item.heading)}deg)`;
         entry.targetLng = item.lng;
         entry.targetLat = item.lat;
         entry.item = item;
         entry.pathCoords = pathCoords;
       }
-      entry.el.classList.toggle('selected', this.selectedKey === key);
+      entry.btn.classList.toggle('selected', this.selectedKey === key);
     }
 
     upsertMrtMarker(key, station, label) {
       let entry = this.mrtMarkers.get(key);
       if (!entry) {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = 'map-pill transit-top mrt';
-        el.title = '到站看板，非列車位置';
-        el.textContent = label;
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.selectEntity('mrt_station', station.stationId, true);
-        });
-        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+        const { wrap, btn, txt } = this.createPinElement(
+          'mrt',
+          label,
+          '到站看板，非列車位置',
+          null,
+          () => this.selectEntity('mrt_station', station.stationId, true)
+        );
+        const marker = new window.maplibregl.Marker({ element: wrap, anchor: 'bottom' })
           .setLngLat([station.lng, station.lat])
           .addTo(this.map);
-        entry = { marker, el, item: station };
+        entry = { marker, el: wrap, btn, txt, item: station };
         this.mrtMarkers.set(key, entry);
       } else {
-        entry.el.textContent = label;
+        entry.txt.textContent = label;
         entry.item = station;
       }
-      entry.el.classList.toggle('selected', this.selectedKey === key);
+      entry.btn.classList.toggle('selected', this.selectedKey === key);
     }
 
-    upsertBikeMarker(key, bike, label) {
+    upsertBikeMarker(key, bike, label, isLow = false) {
       let entry = this.bikeMarkers.get(key);
-      const tip = `${bike.name}（可借 ${bike.availableRent} 輛 / 可還 ${bike.availableReturn} 格）`;
+      const cls = isLow ? 'bike alert-low' : 'bike';
+      const tip = `${bike.name}（可借 ${bike.availableRent} 輛 / 可還 ${bike.availableReturn} 格${isLow ? ' · 低量警示' : ''}）`;
       if (!entry) {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = 'map-pill transit-top bike';
-        el.title = tip;
-        el.textContent = label;
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.selectEntity('bike', bike.id, true);
-        });
-        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+        const { wrap, btn, txt } = this.createPinElement(
+          cls,
+          label,
+          tip,
+          null,
+          () => this.selectEntity('bike', bike.id, true)
+        );
+        const marker = new window.maplibregl.Marker({ element: wrap, anchor: 'bottom' })
           .setLngLat([bike.lng, bike.lat])
           .addTo(this.map);
-        entry = { marker, el, item: bike };
+        entry = { marker, el: wrap, btn, txt, item: bike };
         this.bikeMarkers.set(key, entry);
       } else {
-        entry.el.textContent = label;
-        entry.el.title = tip;
+        entry.btn.className = `map-pill transit-top ${cls}`;
+        entry.txt.textContent = label;
+        entry.btn.title = tip;
         entry.item = bike;
       }
-      entry.el.classList.toggle('selected', this.selectedKey === key);
+      entry.btn.classList.toggle('selected', this.selectedKey === key);
     }
 
     upsertSimpleMarker(store, key, item, entityType, entityId, cls, label, tip) {
       let entry = store.get(key);
       if (!entry) {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = `map-pill transit-top ${cls}`;
-        el.title = tip;
-        el.textContent = label;
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.selectEntity(entityType, entityId, true);
-        });
-        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+        const { wrap, btn, txt } = this.createPinElement(
+          cls,
+          label,
+          tip,
+          null,
+          () => this.selectEntity(entityType, entityId, true)
+        );
+        const marker = new window.maplibregl.Marker({ element: wrap, anchor: 'bottom' })
           .setLngLat([item.lng, item.lat])
           .addTo(this.map);
-        entry = { marker, el, item };
+        entry = { marker, el: wrap, btn, txt, item };
         store.set(key, entry);
       } else {
-        entry.el.className = `map-pill transit-top ${cls}`;
-        entry.el.textContent = label;
-        entry.el.title = tip;
+        entry.btn.className = `map-pill transit-top ${cls}`;
+        entry.txt.textContent = label;
+        entry.btn.title = tip;
         entry.item = item;
       }
-      entry.el.classList.toggle('selected', this.selectedKey === key);
+      entry.btn.classList.toggle('selected', this.selectedKey === key);
     }
 
     startAnimationLoop() {
@@ -851,9 +1049,10 @@
             }
           }
 
-          if (ts - this.lastClusterSync > 1000 && this.map.getZoom() < CLUSTER_ZOOM_THRESHOLD) {
+          if (ts - this.lastClusterSync > 1000 && this.map.getZoom() < getClusterThreshold()) {
             this.lastClusterSync = ts;
             this.syncClusterSource();
+            this.syncClusterBadges();
           }
 
           if (this.orbitActive) {
@@ -903,6 +1102,13 @@
         this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-color', this.getBuildingColors(isLight, 'detail'));
         this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-opacity', isLight ? 0.78 : 0.76);
       }
+      const casingColor = isLight ? '#ffffff' : '#0b0f17';
+      for (const cid of ['lyr-routes-bus-casing', 'lyr-routes-klrt-casing']) {
+        if (this.map.getLayer(cid)) this.map.setPaintProperty(cid, 'line-color', casingColor);
+      }
+      if (this.map.getLayer('baimo-landmark-rim')) {
+        this.map.setLayoutProperty('baimo-landmark-rim', 'visibility', !isLight && this.layers.buildings ? 'visible' : 'none');
+      }
       if (this.map.getLayer('baimo-window-lights')) {
         const showLights = !isLight && this.layers.buildings;
         if (showLights) this.ensureWindowLightsLoaded();
@@ -927,7 +1133,7 @@
       const key = `${type}:${id}`;
       this.selectedKey = key;
       for (const mapObj of [this.vehicleMarkers, this.lrtStationMarkers, this.mrtMarkers, this.bikeMarkers, this.parkingMarkers, this.vdMarkers]) {
-        for (const [k, entry] of mapObj.entries()) entry.el.classList.toggle('selected', k === key);
+        for (const [k, entry] of mapObj.entries()) (entry.btn || entry.el).classList.toggle('selected', k === key);
       }
 
       const item = this.findItem(type, id);
@@ -944,7 +1150,7 @@
       this.selectedKey = null;
       this.followingKey = null;
       for (const mapObj of [this.vehicleMarkers, this.lrtStationMarkers, this.mrtMarkers, this.bikeMarkers, this.parkingMarkers, this.vdMarkers]) {
-        for (const entry of mapObj.values()) entry.el.classList.remove('selected');
+        for (const entry of mapObj.values()) (entry.btn || entry.el).classList.remove('selected');
       }
     }
 
@@ -984,6 +1190,9 @@
           for (const lid of ['baimo-ao-shadow', 'baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
+          if (this.map.getLayer('baimo-landmark-rim')) {
+            this.map.setLayoutProperty('baimo-landmark-rim', 'visibility', visible && this.theme !== 'light' ? 'visible' : 'none');
+          }
           if (this.map.getLayer('baimo-window-lights')) {
             const showLights = visible && this.theme !== 'light';
             if (showLights) this.ensureWindowLightsLoaded();
@@ -994,7 +1203,11 @@
             this.map.easeTo({ pitch: 50, duration: 550 });
           }
         } else if (key === 'routes') {
-          for (const lid of ['lyr-routes-bus', 'lyr-routes-klrt', 'lyr-routes-mrt']) {
+          for (const lid of ['lyr-routes-bus-casing', 'lyr-routes-bus', 'lyr-routes-klrt-casing', 'lyr-routes-klrt', 'lyr-routes-mrt']) {
+            if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
+          }
+        } else if (key === 'vd') {
+          for (const lid of ['lyr-vd-segments-casing', 'lyr-vd-segments']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
         }

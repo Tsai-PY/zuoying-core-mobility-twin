@@ -235,12 +235,12 @@ body.map-booting .preset-dock {
 }
 .icon-btn-sm:hover { background: var(--surface-hover); }
 
-/* 2. Left Drawer (Compact Narrow Sidebar — 半寬精簡版，釋放最大地圖視野) */
+/* 2. Left Drawer (P1: 加寬至 344px，清楚容納六類圖層、常駐來源/時間/週期與單行數值) */
 .left-drawer {
   position: fixed;
   top: calc(var(--topbar-height) + var(--safe-top) + 12px);
   left: calc(12px + var(--safe-left));
-  width: 188px;
+  width: 344px;
   max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 64px);
   z-index: 30;
   border-radius: var(--radius-lg);
@@ -421,6 +421,18 @@ body.map-booting .preset-dock {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* P0: 每圖層常駐資料來源、模擬/真即時、時間戳與更新週期 */
+.layer-prov {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layer-prov.live { color: var(--c-smooth); }
 .dash-metrics strong { color: var(--text-primary); }
 
 .sq {
@@ -709,7 +721,43 @@ body.map-booting .preset-dock {
 }
 .coord-chip { font-variant-numeric: tabular-nums; }
 
-/* Map Markers */
+/* Map Markers: P0 懸浮膠囊＋垂直引線＋地面投影點＋方向箭頭（不壓屋頂）+ P2 依縮放層級調整尺寸 */
+.pin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.pin-wrap .map-pill { pointer-events: auto; }
+.pin-stem {
+  width: 1.5px;
+  height: 16px;
+  background: rgba(248, 250, 252, 0.72);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.55);
+}
+.pin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c-bus);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.65);
+}
+.pin-lrt .pin-dot { background: var(--c-lrt); }
+.pin-mrt .pin-dot { background: #f43f5e; }
+.pin-bike .pin-dot { background: #f59e0b; }
+.pin-parking .pin-dot { background: var(--c-parking); }
+.pin-vd .pin-dot { background: var(--c-smooth); }
+
+.pin-arrow {
+  display: inline-block;
+  font-size: 9px;
+  line-height: 1;
+  color: #38bdf8;
+  transition: transform 0.25s linear;
+}
+.map-pill.lrt .pin-arrow { color: #34d399; }
+
 .map-pill {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 9px; border-radius: var(--radius-pill);
@@ -717,20 +765,50 @@ body.map-booting .preset-dock {
   border: 1.5px solid var(--c-bus);
   background: rgba(8, 18, 34, 0.92); color: #f8fafc;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  transition: transform 0.16s ease;
+  transition: transform 0.16s ease, font-size 0.16s ease, padding 0.16s ease;
 }
+/* P2: 標籤尺寸隨縮放層級調整 */
+.map-stage.zoom-mid .map-pill { font-size: 11.5px; padding: 2px 7px; }
+.map-stage.zoom-mid .pin-stem { height: 11px; }
+.map-stage.zoom-near .map-pill { font-size: 13.5px; padding: 3px 10px; }
+.map-stage.zoom-near .pin-stem { height: 18px; }
+
 .map-pill:hover, .map-pill.selected {
-  transform: scale(1.12);
+  transform: scale(1.1);
   box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.35), 0 6px 18px rgba(0, 0, 0, 0.55);
 }
 .map-pill.lrt { border-color: var(--c-lrt); background: rgba(6, 46, 36, 0.94); }
 .map-pill.mrt { border-color: #f43f5e; background: rgba(69, 10, 26, 0.95); color: #ffe4e6; }
 .map-pill.transit-top { z-index: 12; }
 .map-pill.bike { border-color: #f59e0b; background: rgba(69, 26, 3, 0.94); color: #fef3c7; }
+/* P1: YouBike / 停車低量警示色 */
+.map-pill.bike.alert-low { border-color: #ef4444; background: rgba(127, 29, 29, 0.95); color: #fee2e2; }
 .map-pill.parking { border-color: var(--c-parking); background: rgba(18, 36, 72, 0.92); color: #dbeafe; }
-.map-pill.parking.full { border-color: var(--c-congested); background: rgba(69, 10, 26, 0.94); }
+.map-pill.parking.low { border-color: #f97316; background: rgba(124, 45, 18, 0.94); color: #ffedd5; }
+.map-pill.parking.full { border-color: #ef4444; background: rgba(69, 10, 26, 0.95); color: #ffe4e6; }
 .map-pill.eta { border-color: var(--c-eta); background: rgba(36, 18, 60, 0.9); }
-.map-pill.vd { border-color: var(--c-smooth); background: rgba(8, 32, 40, 0.88); font-size: 12px; padding: 2px 7px; }
+.map-pill.vd { border-color: var(--c-smooth); background: rgba(8, 32, 40, 0.9); font-size: 12px; padding: 2px 7px; }
+.map-pill.vd.moderate { border-color: var(--c-moderate); }
+.map-pill.vd.congested { border-color: var(--c-congested); }
+
+.cluster-count-badge {
+  pointer-events: none;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.legend-line {
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.legend-line.dashed { background: repeating-linear-gradient(90deg, #e11d48 0 5px, transparent 5px 8px); }
 
 .map-landmark-label {
   padding: 3px 8px; border-radius: 6px;
@@ -785,15 +863,15 @@ kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border-glass
 .mob-nav-btn.primary { flex: 1.5; background: var(--c-smooth); color: #04131a; border-color: transparent; }
 .mob-nav-btn.active { border-color: var(--border-accent); color: var(--c-smooth); }
 
-/* 緊湊筆電 (<= 1440px) 與 iPad 橫式防重疊：隱藏右下圖例卡避免與底部預設鏡位列重疊 */
-@media (max-width: 1440px) {
+/* 僅在較窄筆電 (<= 1280px) 隱藏右下六類圖例避免與底部鏡位重疊；1366px 以上常駐顯示六類圖例 */
+@media (max-width: 1280px) {
   .legend-card { display: none !important; }
 }
 
 /* iPad (641px – 1024px) */
 @media (max-width: 1024.98px) and (min-width: 641px) {
   .brand-en, .brand-divider, .brand-sub-inline, .clock-date, .clock-tz { display: none; }
-  .left-drawer { width: 180px; max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 96px); }
+  .left-drawer { width: 320px; max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 96px); }
   .alerts-panel { width: 268px; }
   .preset-dock { bottom: calc(12px + var(--safe-bottom)); padding: 4px 6px; }
   .preset-btn { padding: 0 10px; font-size: 14px; }
