@@ -635,26 +635,49 @@
       });
     }
 
-    /** 繪製聚合圓球上的數字計數（純輕量 DOM，免外部字型檔即可精準顯示每個群組點數） */
+    /** 繪製縮小聚合數字群組圓球（以螢幕空間 56px 網格即時聚合，不依賴外部字型 PBF 且零延遲，點擊直接放大展開） */
     syncClusterBadges() {
       for (const m of this.clusterBadges) m.remove();
       this.clusterBadges = [];
       if (!this.map || !this.mapReady) return;
       const threshold = getClusterThreshold();
       if (this.map.getZoom() >= threshold) return;
-      const rendered = this.map.queryRenderedFeatures({ layers: ['lyr-transit-cluster'] }) || [];
-      const seen = new Set();
-      for (const f of rendered) {
-        const count = f.properties?.point_count;
-        if (!count) continue;
-        const cid = f.properties.cluster_id;
-        if (seen.has(cid)) continue;
-        seen.add(cid);
-        const el = document.createElement('span');
+
+      const pts = [];
+      for (const entry of this.vehicleMarkers.values()) pts.push({ lng: entry.curLng, lat: entry.curLat, color: entry.cls === 'lrt' ? '#10b981' : '#0284c7' });
+      for (const entry of this.lrtStationMarkers.values()) pts.push({ lng: entry.item.lng, lat: entry.item.lat, color: '#10b981' });
+      for (const entry of this.mrtMarkers.values()) pts.push({ lng: entry.item.lng, lat: entry.item.lat, color: '#e11d48' });
+      for (const entry of this.bikeMarkers.values()) pts.push({ lng: entry.item.lng, lat: entry.item.lat, color: '#f59e0b' });
+      for (const entry of this.parkingMarkers.values()) pts.push({ lng: entry.item.lng, lat: entry.item.lat, color: '#3b82f6' });
+      for (const entry of this.vdMarkers.values()) pts.push({ lng: entry.item.lng, lat: entry.item.lat, color: '#2dd4bf' });
+
+      const cell = 56;
+      const buckets = new Map();
+      for (const p of pts) {
+        const px = this.map.project([p.lng, p.lat]);
+        const key = `${Math.floor(px.x / cell)},${Math.floor(px.y / cell)}`;
+        let b = buckets.get(key);
+        if (!b) { b = { lngSum: 0, latSum: 0, count: 0, color: p.color }; buckets.set(key, b); }
+        b.lngSum += p.lng;
+        b.latSum += p.lat;
+        b.count++;
+      }
+
+      for (const b of buckets.values()) {
+        const cLng = b.lngSum / b.count;
+        const cLat = b.latSum / b.count;
+        const el = document.createElement('button');
+        el.type = 'button';
         el.className = 'cluster-count-badge';
-        el.textContent = String(count);
+        el.textContent = String(b.count);
+        el.style.background = b.count > 1 ? '#0d9488' : b.color;
+        el.title = `此區域共 ${b.count} 筆運具／站點，點擊放大展開`;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.flyTo(cLng, cLat, threshold + 0.9, 52);
+        });
         const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
-          .setLngLat(f.geometry.coordinates)
+          .setLngLat([cLng, cLat])
           .addTo(this.map);
         this.clusterBadges.push(marker);
       }

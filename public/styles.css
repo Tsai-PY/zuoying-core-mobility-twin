@@ -792,12 +792,19 @@ body.map-booting .preset-dock {
 .map-pill.vd.congested { border-color: var(--c-congested); }
 
 .cluster-count-badge {
-  pointer-events: none;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 2.5px solid #ffffff;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  display: inline-grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
 }
 
 .legend-line {
