@@ -212,14 +212,14 @@
         mrtTrack: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: this.mrtTrack } }] },
         busRoutes: this.busRoutes.map((r) => ({ routeId: r.routeId, routeName: r.routeName, coords: r.coords })),
         landmarks: [
-          { id: 'lm-arena', name: '漢神巨蛋・高雄巨蛋', lng: 120.3021, lat: 22.6673 },
+          { id: 'lm-arena', name: '漢神巨蛋・高雄巨蛋', lng: 120.3022, lat: 22.6690 },
           { id: 'lm-ruifeng', name: '瑞豐夜市', lng: 120.2995, lat: 22.6656 },
           { id: 'lm-aozidi', name: '凹子底森林公園', lng: 120.3005, lat: 22.6596 },
           { id: 'lm-c24', name: 'C24 愛河之心 / R13', lng: 120.3029, lat: 22.6576 },
           { id: 'lm-c22', name: 'C22 聯合醫院', lng: 120.2932, lat: 22.6594 },
         ],
         presets: [
-          { id: '01', name: '漢神巨蛋', center: [120.3026, 22.6665], zoom: 16.0, pitch: 52, bearing: -14 },
+          { id: '01', name: '漢神巨蛋', center: [120.3024, 22.6690], zoom: 16.0, pitch: 52, bearing: -14 },
           { id: '02', name: '瑞豐夜市', center: [120.2995, 22.6656], zoom: 16.1, pitch: 52, bearing: 18 },
           { id: '03', name: '凹子底公園', center: [120.3012, 22.6602], zoom: 15.8, pitch: 50, bearing: -20 },
           { id: '04', name: '輕軌大順段', center: [120.3012, 22.6579], zoom: 15.8, pitch: 50, bearing: 6 },

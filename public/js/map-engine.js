@@ -441,23 +441,7 @@
         },
       });
 
-      // 4. 建築輪廓邊線（日間銳利建築線條；夜間微發光輪廓）
-      this.map.addLayer({
-        id: 'baimo-edge-lines',
-        type: 'line',
-        source: 'baimo-buildings',
-        minzoom: 13.0,
-        layout: { visibility: vis },
-        paint: {
-          'line-color': isLight
-            ? '#64748b'
-            : ['case', ['==', ['get', 'lm'], 1], '#7dd3fc', '#64748b'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 1.15],
-          'line-opacity': isLight ? 0.42 : 0.52,
-        },
-      });
-
-      // 5. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示）
+      // 4. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示；已依專家意見移除藍色建物輪廓線，只保留建物面與陰影）
       this.map.addLayer({
         id: 'baimo-window-lights',
         type: 'circle',
@@ -740,14 +724,6 @@
         this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-color', this.getBuildingColors(isLight, 'detail'));
         this.map.setPaintProperty('baimo-buildings-detail', 'fill-extrusion-opacity', isLight ? 0.78 : 0.76);
       }
-      if (this.map.getLayer('baimo-edge-lines')) {
-        this.map.setPaintProperty(
-          'baimo-edge-lines',
-          'line-color',
-          isLight ? '#64748b' : ['case', ['==', ['get', 'lm'], 1], '#7dd3fc', '#64748b']
-        );
-        this.map.setPaintProperty('baimo-edge-lines', 'line-opacity', isLight ? 0.42 : 0.52);
-      }
       if (this.map.getLayer('baimo-window-lights')) {
         this.map.setLayoutProperty('baimo-window-lights', 'visibility', !isLight && this.layers.buildings ? 'visible' : 'none');
       }
@@ -818,7 +794,7 @@
       if (this.engine === 'maplibre' && this.map && this.mapReady) {
         const vis = visible ? 'visible' : 'none';
         if (key === 'buildings') {
-          for (const lid of ['baimo-ao-shadow', 'baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail', 'baimo-edge-lines']) {
+          for (const lid of ['baimo-ao-shadow', 'baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
           }
           if (this.map.getLayer('baimo-window-lights')) {

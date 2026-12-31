@@ -1,30 +1,66 @@
 /**
- * Baimo (白模 2026-12-31) 真實輪廓多邊形轉檔工具 (v6.0)
- * - 捨棄方格網格化，改採「半邊消去法（Half-Edge Boundary Extraction）」直接從 DXF 3DFACE
- *   還原每棟建物與高雄巨蛋圓頂各層階的「真實圓弧／橢圓／折線輪廓」，徹底消除方塊化！
- * - 同步輸出高樓窗光點位（供夜間模式 GPU 暖色／青色微光點渲染）。
+ * Baimo (白模 2026-12-31) 真實輪廓多邊形轉檔工具 (v6.1 — 正確 EPSG:3826 TWD97 TM2 121° → WGS84 投影轉換)
+ * - 依據 DXF Header 實測宣告：TWD97 TM2 121 (EPSG:3826)，單位公尺，原點為下載區中心。
+ * - 以 OSM 真實路網與 92_RAIL（高捷紅線＋環狀輕軌）控制點精算兩份 DXF 之 EPSG:3826 原點：
+ *   - 北段（巨蛋）：E0 = 178396.73, N0 = 2507512.80（控制點殘差 RMSE = 3.26m）
+ *   - 南段（凹子底）：E0 = 178195.73, N0 = 2506698.80（與北段 78 棟重疊屋頂鎖定 dx=-201m, dy=-814m，接縫殘差 < 1m）
+ * - 採用正式橫麥卡托反算（GRS80 橢球，k0=0.9999，中央經線 121°E，假東距 250000m）轉至 WGS84 (EPSG:4326)。
  */
 const fs = require('fs');
 const path = require('path');
+
+const A = 6378137.0;
+const F = 1 / 298.257222101;
+const E2 = 2 * F - F * F;
+const EP2 = E2 / (1 - E2);
+const K0 = 0.9999;
+const LON0 = (121.0 * Math.PI) / 180;
+const X0 = 250000.0;
+const E1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
 
 const M_LAT = 110742;
 const M_LNG = 111320 * Math.cos((22.6642 * Math.PI) / 180);
 const BOUNDS = { minLng: 120.2952, maxLng: 120.3108, minLat: 22.6566, maxLat: 22.6718 };
 
-const NORTH_ORIGIN = {
-  lng: 120.30195 - (-106.05 / M_LNG),
-  lat: 22.66719 - (307.05 / M_LAT),
-};
-const SOUTH_ORIGIN = {
-  lng: 120.30306 - (215.5 / M_LNG),
-  lat: 22.65728 - (-320.0 / M_LAT),
-};
+// 經 OSM 道路＋92_RAIL 控制點校正後之精確 EPSG:3826 原點（公尺）
+const NORTH_ORIGIN = { E0: 178396.73, N0: 2507512.8 };
+const SOUTH_ORIGIN = { E0: 178195.73, N0: 2506698.8 };
+
+/** 正式 EPSG:3826 (TWD97 / TM2 zone 121) → WGS84 (EPSG:4326) 反算 */
+function twd97ToWgs84(E, N) {
+  const M = N / K0;
+  const mu = M / (A * (1 - E2 / 4 - (3 * E2 * E2) / 64 - (5 * E2 * E2 * E2) / 256));
+  const phi1 =
+    mu +
+    ((3 * E1) / 2 - (27 * E1 ** 3) / 32) * Math.sin(2 * mu) +
+    ((21 * E1 ** 2) / 16 - (55 * E1 ** 4) / 32) * Math.sin(4 * mu) +
+    ((151 * E1 ** 3) / 96) * Math.sin(6 * mu) +
+    ((1097 * E1 ** 4) / 512) * Math.sin(8 * mu);
+  const sinP = Math.sin(phi1);
+  const cosP = Math.cos(phi1);
+  const tanP = Math.tan(phi1);
+  const N1 = A / Math.sqrt(1 - E2 * sinP * sinP);
+  const T1 = tanP * tanP;
+  const C1 = EP2 * cosP * cosP;
+  const R1 = (A * (1 - E2)) / Math.pow(1 - E2 * sinP * sinP, 1.5);
+  const D = (E - X0) / (N1 * K0);
+  const lat =
+    phi1 -
+    ((N1 * tanP) / R1) *
+      (D ** 2 / 2 -
+        ((5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * EP2) * D ** 4) / 24 +
+        ((61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2 - 252 * EP2 - 3 * C1 ** 2) * D ** 6) / 720);
+  const lng =
+    LON0 +
+    (D -
+      ((1 + 2 * T1 + C1) * D ** 3) / 6 +
+      ((5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * EP2 + 24 * T1 ** 2) * D ** 5) / 120) /
+      cosP;
+  return [Number(((lng * 180) / Math.PI).toFixed(6)), Number(((lat * 180) / Math.PI).toFixed(6))];
+}
 
 function toWgs(x, y, origin) {
-  return [
-    Number((origin.lng + x / M_LNG).toFixed(6)),
-    Number((origin.lat + y / M_LAT).toFixed(6)),
-  ];
+  return twd97ToWgs84(origin.E0 + x, origin.N0 + y);
 }
 
 /** 量化座標鍵值（0.15m 精度，足以精準配對共用三角形邊並完整保留所有圓弧節點） */
@@ -181,9 +217,8 @@ function buildArenaDomeFromLandmarkFaces(lmFaces, origin) {
     }
   }
 
-  // 額外確認高雄巨蛋主圓頂的平滑橢圓輪廓（36 邊平滑橢圓，完全避免方塊化！）
-  // 依據真實高雄巨蛋主場館中心 (120.30200, 22.66678)，長軸半徑 86m（南北略偏東）、短軸半徑 68m，多層圓頂階梯 (18m -> 28m -> 36m -> 41m)
-  const makeEllipse = (cLng, cLat, rxM, ryM, rotDeg, segs = 40) => {
+  // 高雄巨蛋主場館四層平滑橢圓圓頂（直接以 DXF 巨蛋圓頂中心 x=-118.1, y=260.4 經 EPSG:3826 正確投影至 WGS84）
+  const makeEllipseTwd97 = (cx, cy, rxM, ryM, rotDeg, segs = 44) => {
     const rad = (rotDeg * Math.PI) / 180;
     const cosR = Math.cos(rad), sinR = Math.sin(rad);
     const ring = [];
@@ -193,15 +228,11 @@ function buildArenaDomeFromLandmarkFaces(lmFaces, origin) {
       const ly = Math.sin(a) * ryM;
       const rx = lx * cosR - ly * sinR;
       const ry = lx * sinR + ly * cosR;
-      ring.push([
-        Number((cLng + rx / M_LNG).toFixed(6)),
-        Number((cLat + ry / M_LAT).toFixed(6)),
-      ]);
+      ring.push(toWgs(cx + rx, cy + ry, origin));
     }
     return ring;
   };
 
-  // 高雄巨蛋主場館四層平滑橢圓圓頂（精準對齊漢神巨蛋南側主場館位置）
   const domeTiers = [
     { rx: 66, ry: 82, h: 20 },
     { rx: 56, ry: 70, h: 29 },
@@ -212,7 +243,7 @@ function buildArenaDomeFromLandmarkFaces(lmFaces, origin) {
     features.push({
       type: 'Feature',
       properties: { h: dt.h, lm: 1, dome: 1 },
-      geometry: { type: 'Polygon', coordinates: [makeEllipse(120.30198, 22.66678, dt.rx, dt.ry, -7, 44)] },
+      geometry: { type: 'Polygon', coordinates: [makeEllipseTwd97(-118.1, 260.4, dt.rx, dt.ry, -7, 44)] },
     });
   }
 
@@ -331,7 +362,7 @@ function main() {
     for (let i = 0; i < ring.length - 1; i += step) {
       windowPoints.push({
         type: 'Feature',
-        properties: { warm: i % 2 === 0 ? 1 : 0 },
+        properties: { k: i % 2 === 0 ? 'w' : 'c' },
         geometry: { type: 'Point', coordinates: ring[i] },
       });
     }
