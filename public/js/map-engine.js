@@ -113,12 +113,14 @@
       this.followingKey = null;
       this.orbitActive = false;
 
-      // v6.3：公車／輕軌／捷運／YouBike 2.0＋白模 3D 建物預設開啟；路線線條預設關閉
+      // v6.4 方案 B：公車／輕軌／捷運／YouBike 預設開啟；停車空位與 VD 車流預設關閉（可一鍵開關免畫面雜亂）
       this.layers = {
         buses: true,
         lrt: true,
         mrt: true,
         bikes: true,
+        parking: false,
+        vd: false,
         buildings: true,
         routes: false,
       };
@@ -126,9 +128,12 @@
       this.map = null;
       this.mapReady = false;
       this.routeLookup = new Map();
-      this.vehicleMarkers = new Map(); // 公車 & 輕軌即時標記（放大顯示，縮小時由 GPU 叢集取代）
-      this.mrtMarkers = new Map();     // 捷運 R14 / R13 固定車站看板標記（不移動）
-      this.bikeMarkers = new Map();    // YouBike 2.0 站點與可借／可還標記
+      this.vehicleMarkers = new Map();    // 公車 & 輕軌即時標記（放大顯示，縮小時由 GPU 叢集取代）
+      this.lrtStationMarkers = new Map(); // 輕軌 C22–C24 到站看板（TDX 無輕軌 GPS 時顯示真實看板）
+      this.mrtMarkers = new Map();        // 捷運 R14 / R13 固定車站看板標記（不移動）
+      this.bikeMarkers = new Map();       // YouBike 2.0 橘黃色站點與可借／可還標記
+      this.parkingMarkers = new Map();    // 路外停車場空位標記（預設關閉）
+      this.vdMarkers = new Map();         // VD 車流偵測標記（預設關閉）
       this.gmap = null;
       this.gMarkers = [];
       this.initStartMs = performance.now();
@@ -533,14 +538,9 @@
     updateZoomClusteringVisibility() {
       if (!this.map) return;
       const showIndividual = this.map.getZoom() >= CLUSTER_ZOOM_THRESHOLD;
-      for (const entry of this.vehicleMarkers.values()) {
-        entry.el.style.display = showIndividual ? 'inline-flex' : 'none';
-      }
-      for (const entry of this.mrtMarkers.values()) {
-        entry.el.style.display = showIndividual ? 'inline-flex' : 'none';
-      }
-      for (const entry of this.bikeMarkers.values()) {
-        entry.el.style.display = showIndividual ? 'inline-flex' : 'none';
+      const display = showIndividual ? 'inline-flex' : 'none';
+      for (const mapObj of [this.vehicleMarkers, this.lrtStationMarkers, this.mrtMarkers, this.bikeMarkers, this.parkingMarkers, this.vdMarkers]) {
+        for (const entry of mapObj.values()) entry.el.style.display = display;
       }
     }
 
@@ -576,6 +576,20 @@
           entry.marker.remove();
           this.vehicleMarkers.delete(key);
         }
+      }
+
+      // 1B. 輕軌 C22–C24 到站看板（TDX 真即時無輕軌列車 GPS 時，誠實顯示車站到站看板）
+      const activeLrtStKeys = new Set();
+      if (this.layers.lrt && (!snapshot.lrtTrains || snapshot.lrtTrains.length === 0)) {
+        for (const st of snapshot.lrtStations || []) {
+          const key = `lrt_station:${st.stationId}`;
+          activeLrtStKeys.add(key);
+          const mins = (st.arrivals || []).map((a) => (a.estimateMin !== null ? `${a.estimateMin}分` : '進站')).slice(0, 2).join('/');
+          this.upsertSimpleMarker(this.lrtStationMarkers, key, st, 'lrt_station', st.stationId, 'lrt', `🚈 ${st.stationId} ${st.name} · ${mins || '看板'}`, '輕軌到站看板');
+        }
+      }
+      for (const [key, entry] of this.lrtStationMarkers.entries()) {
+        if (!activeLrtStKeys.has(key)) { entry.marker.remove(); this.lrtStationMarkers.delete(key); }
       }
 
       // 2. 高雄捷運紅線車站到站看板標記（固定車站位置，絕不假裝列車移動）
@@ -614,6 +628,35 @@
         }
       }
 
+      // 4. 路外停車場空位標記（預設關閉，可一鍵開啟）
+      const activeParkKeys = new Set();
+      if (this.layers.parking) {
+        for (const pk of snapshot.parking || []) {
+          const key = `parking:${pk.id}`;
+          activeParkKeys.add(key);
+          const cls = pk.isFull ? 'parking full' : 'parking';
+          const label = pk.isFull ? '🅿 滿位' : `🅿 空${pk.availableSpaces}`;
+          this.upsertSimpleMarker(this.parkingMarkers, key, pk, 'parking', pk.id, cls, label, `${pk.name}（剩餘 ${pk.availableSpaces}/${pk.totalSpaces} 格）`);
+        }
+      }
+      for (const [key, entry] of this.parkingMarkers.entries()) {
+        if (!activeParkKeys.has(key)) { entry.marker.remove(); this.parkingMarkers.delete(key); }
+      }
+
+      // 5. VD 車流偵測標記（預設關閉，可一鍵開啟）
+      const activeVdKeys = new Set();
+      if (this.layers.vd) {
+        for (const vd of snapshot.vdDetectors || []) {
+          const key = `vd:${vd.id}`;
+          activeVdKeys.add(key);
+          const label = vd.speed > 0 ? `📡 ${vd.speed}km/h` : `📡 ${vd.name}`;
+          this.upsertSimpleMarker(this.vdMarkers, key, vd, 'vd', vd.id, 'vd', label, `${vd.name}（均速 ${vd.speed} km/h，5分鐘 ${vd.volume5Min} 輛）`);
+        }
+      }
+      for (const [key, entry] of this.vdMarkers.entries()) {
+        if (!activeVdKeys.has(key)) { entry.marker.remove(); this.vdMarkers.delete(key); }
+      }
+
       this.syncClusterSource();
       this.updateZoomClusteringVisibility();
     }
@@ -630,6 +673,13 @@
             color: entry.cls === 'lrt' ? '#10b981' : '#06b6d4',
           },
           geometry: { type: 'Point', coordinates: [entry.curLng, entry.curLat] },
+        });
+      }
+      for (const entry of this.lrtStationMarkers.values()) {
+        features.push({
+          type: 'Feature',
+          properties: { id: entry.item.stationId, entityType: 'lrt_station', color: '#10b981' },
+          geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
         });
       }
       for (const entry of this.mrtMarkers.values()) {
@@ -651,6 +701,20 @@
             entityType: 'bike',
             color: '#f59e0b',
           },
+          geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
+        });
+      }
+      for (const entry of this.parkingMarkers.values()) {
+        features.push({
+          type: 'Feature',
+          properties: { id: entry.item.id, entityType: 'parking', color: entry.item.isFull ? '#f43f5e' : '#3b82f6' },
+          geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
+        });
+      }
+      for (const entry of this.vdMarkers.values()) {
+        features.push({
+          type: 'Feature',
+          properties: { id: entry.item.id, entityType: 'vd', color: '#2dd4bf' },
           geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
         });
       }
@@ -729,6 +793,32 @@
         entry.el.textContent = label;
         entry.el.title = tip;
         entry.item = bike;
+      }
+      entry.el.classList.toggle('selected', this.selectedKey === key);
+    }
+
+    upsertSimpleMarker(store, key, item, entityType, entityId, cls, label, tip) {
+      let entry = store.get(key);
+      if (!entry) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `map-pill transit-top ${cls}`;
+        el.title = tip;
+        el.textContent = label;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.selectEntity(entityType, entityId, true);
+        });
+        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([item.lng, item.lat])
+          .addTo(this.map);
+        entry = { marker, el, item };
+        store.set(key, entry);
+      } else {
+        entry.el.className = `map-pill transit-top ${cls}`;
+        entry.el.textContent = label;
+        entry.el.title = tip;
+        entry.item = item;
       }
       entry.el.classList.toggle('selected', this.selectedKey === key);
     }
@@ -825,17 +915,20 @@
       if (!s) return null;
       if (type === 'bus') return s.buses.find((x) => x.id === id);
       if (type === 'lrt') return s.lrtTrains.find((x) => x.id === id);
+      if (type === 'lrt_station') return (s.lrtStations || []).find((x) => x.stationId === id);
       if (type === 'mrt_station') return s.mrtStations.find((x) => x.stationId === id);
       if (type === 'bike') return (s.bikes || []).find((x) => x.id === id);
+      if (type === 'parking') return (s.parking || []).find((x) => x.id === id);
+      if (type === 'vd') return (s.vdDetectors || []).find((x) => x.id === id);
       return null;
     }
 
     selectEntity(type, id, fly = true) {
       const key = `${type}:${id}`;
       this.selectedKey = key;
-      for (const [k, entry] of this.vehicleMarkers.entries()) entry.el.classList.toggle('selected', k === key);
-      for (const [k, entry] of this.mrtMarkers.entries()) entry.el.classList.toggle('selected', k === key);
-      for (const [k, entry] of this.bikeMarkers.entries()) entry.el.classList.toggle('selected', k === key);
+      for (const mapObj of [this.vehicleMarkers, this.lrtStationMarkers, this.mrtMarkers, this.bikeMarkers, this.parkingMarkers, this.vdMarkers]) {
+        for (const [k, entry] of mapObj.entries()) entry.el.classList.toggle('selected', k === key);
+      }
 
       const item = this.findItem(type, id);
       const liveEntry = this.vehicleMarkers.get(key);
@@ -850,9 +943,9 @@
     clearSelection() {
       this.selectedKey = null;
       this.followingKey = null;
-      for (const entry of this.vehicleMarkers.values()) entry.el.classList.remove('selected');
-      for (const entry of this.mrtMarkers.values()) entry.el.classList.remove('selected');
-      for (const entry of this.bikeMarkers.values()) entry.el.classList.remove('selected');
+      for (const mapObj of [this.vehicleMarkers, this.lrtStationMarkers, this.mrtMarkers, this.bikeMarkers, this.parkingMarkers, this.vdMarkers]) {
+        for (const entry of mapObj.values()) entry.el.classList.remove('selected');
+      }
     }
 
     toggleFollow(type, id) {

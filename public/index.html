@@ -91,9 +91,9 @@
         <span class="status-dot demo"></span>
         <span>模擬展示</span>
       </span>
-      <button type="button" id="btnModeToggle" class="status-pill hidden" title="點擊切換 TDX 真即時與模擬展示">
-        <span id="statusDot" class="status-dot"></span>
-        <span id="statusLabel">TDX 真即時</span>
+      <button type="button" id="btnModeToggle" class="status-pill hidden" title="點擊切換「模擬即時（省流量）」與「TDX 真即時」">
+        <span id="statusDot" class="status-dot demo"></span>
+        <span id="statusLabel">模擬即時（省流量）</span>
       </button>
       <button type="button" id="btnRefreshNow" class="icon-btn hide-mobile" title="立即重新整理資料" aria-label="立即重新整理資料">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -211,7 +211,43 @@
           </div>
         </div>
 
-        <!-- 5. 進階圖層（白模 3D 建物預設開啟；路線線條預設關閉可手動開啟） -->
+        <!-- 5. 路外停車空位（預設關閉，可一鍵開啟） -->
+        <div class="dash-section">
+          <div class="dash-row-head">
+            <button type="button" class="dash-title-btn" data-open-tab="parking">
+              <span class="row-icon icon-parking" aria-hidden="true">P</span>
+              <span class="row-name">停車</span>
+              <strong id="kpiParkCount" class="row-num">--</strong>
+              <span class="row-unit">場</span>
+              <span class="chevron">›</span>
+            </button>
+            <span id="tsPark" class="ts-code">--:--:--</span>
+            <button type="button" class="eye-btn" data-layer-toggle="parking" aria-label="顯示或隱藏停車場標記" title="切換停車場標記（預設關閉）"></button>
+          </div>
+          <div class="dash-metrics">
+            <span><i class="sq bg-parking"></i>空位 <strong id="kpiParkSpaces">--</strong> 格</span>
+          </div>
+        </div>
+
+        <!-- 6. VD 車流偵測（預設關閉，可一鍵開啟） -->
+        <div class="dash-section">
+          <div class="dash-row-head">
+            <button type="button" class="dash-title-btn" data-open-tab="vd">
+              <span class="row-icon icon-vd" aria-hidden="true">📡</span>
+              <span class="row-name">車流</span>
+              <strong id="kpiVdCount" class="row-num">--</strong>
+              <span class="row-unit">處</span>
+              <span class="chevron">›</span>
+            </button>
+            <span id="tsVd" class="ts-code">--:--:--</span>
+            <button type="button" class="eye-btn" data-layer-toggle="vd" aria-label="顯示或隱藏 VD 車流標記" title="切換 VD 車流（預設關閉）"></button>
+          </div>
+          <div class="dash-metrics">
+            <span><i class="sq bg-smooth"></i>均速 <strong id="kpiVdSpeed">—</strong> km/h</span>
+          </div>
+        </div>
+
+        <!-- 7. 進階圖層（白模 3D 建物預設開啟；路線線條預設關閉可手動開啟） -->
         <div class="dash-section">
           <div class="optional-layers-title">進階圖層控制</div>
           <div class="optional-chips">
@@ -241,11 +277,13 @@
       <div class="search-input-wrap">
         <input type="search" id="searchInput" class="search-input" placeholder="輸入路線（紅35、301）、車號或 R14…" autocomplete="off">
       </div>
-      <div class="tab-bar tab-bar-4" role="tablist" aria-label="運具分類">
+      <div class="tab-bar tab-bar-3" role="tablist" aria-label="運具分類">
         <button type="button" class="tab-btn active" role="tab" data-tab="bus" aria-selected="true">公車</button>
         <button type="button" class="tab-btn" role="tab" data-tab="lrt" aria-selected="false">輕軌</button>
         <button type="button" class="tab-btn" role="tab" data-tab="mrt" aria-selected="false">捷運</button>
         <button type="button" class="tab-btn" role="tab" data-tab="bike" aria-selected="false">單車</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="parking" aria-selected="false">停車</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="vd" aria-selected="false">車流</button>
       </div>
       <div id="searchResultList" class="drawer-scroll result-list" role="list"></div>
     </section>
