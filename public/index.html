@@ -146,10 +146,9 @@
           <div class="seg-bar" aria-hidden="true">
             <div id="segBusMoving" class="seg-fill bg-bus" style="width:80%"></div>
           </div>
-          <div class="dash-metrics">
-            <span><i class="sq bg-bus"></i>行進 <strong id="kpiBusMoving">--</strong></span>
-            <span><i class="sq bg-muted"></i>靜止 <strong id="kpiBusStopped">--</strong></span>
-            <span>均速 <strong id="kpiBusSpeed">—</strong> km/h</span>
+          <div class="dash-metrics dash-metrics-line">
+            <span><i class="sq bg-bus"></i>行<strong id="kpiBusMoving">--</strong>/靜<strong id="kpiBusStopped">--</strong></span>
+            <span><strong id="kpiBusSpeed">—</strong> km/h</span>
           </div>
         </div>
 
@@ -166,9 +165,8 @@
             <span id="tsLrt" class="ts-code">--:--:--</span>
             <button type="button" class="eye-btn active" data-layer-toggle="lrt" aria-label="顯示或隱藏輕軌標記" title="切換輕軌標記"></button>
           </div>
-          <div class="dash-metrics">
-            <span><i class="sq" style="background:var(--c-lrt)"></i>C23 龍華國小 — C24 愛河之心</span>
-            <span>即時列車位置</span>
+          <div class="dash-metrics dash-metrics-line">
+            <span><i class="sq" style="background:var(--c-lrt)"></i>C22–C24 即時看板</span>
           </div>
         </div>
 
@@ -186,7 +184,7 @@
             <button type="button" class="eye-btn active" data-layer-toggle="mrt" aria-label="顯示或隱藏捷運車站標記" title="切換捷運車站標記"></button>
           </div>
           <div id="mrtBoardSummary" class="mrt-summary-list"></div>
-          <div class="mrt-honest-note">※ 到站看板，非列車位置（TDX 不提供捷運即時列車 GPS）</div>
+          <div class="mrt-honest-note">※ 到站看板，非列車位置</div>
         </div>
 
         <!-- 4. YouBike 2.0 即時可租／可還站點 -->
@@ -205,9 +203,8 @@
           <div class="seg-bar" aria-hidden="true">
             <div id="segBikeRent" class="seg-fill bg-bike" style="width:50%"></div>
           </div>
-          <div class="dash-metrics">
-            <span><i class="sq bg-bike"></i>可借 <strong id="kpiBikeRent">--</strong></span>
-            <span><i class="sq bg-muted"></i>可還 <strong id="kpiBikeReturn">--</strong></span>
+          <div class="dash-metrics dash-metrics-line">
+            <span><i class="sq bg-bike"></i>借<strong id="kpiBikeRent">--</strong> · 還<strong id="kpiBikeReturn">--</strong></span>
           </div>
         </div>
 
@@ -224,7 +221,7 @@
             <span id="tsPark" class="ts-code">--:--:--</span>
             <button type="button" class="eye-btn" data-layer-toggle="parking" aria-label="顯示或隱藏停車場標記" title="切換停車場標記（預設關閉）"></button>
           </div>
-          <div class="dash-metrics">
+          <div class="dash-metrics dash-metrics-line">
             <span><i class="sq bg-parking"></i>空位 <strong id="kpiParkSpaces">--</strong> 格</span>
           </div>
         </div>
@@ -242,17 +239,16 @@
             <span id="tsVd" class="ts-code">--:--:--</span>
             <button type="button" class="eye-btn" data-layer-toggle="vd" aria-label="顯示或隱藏 VD 車流標記" title="切換 VD 車流（預設關閉）"></button>
           </div>
-          <div class="dash-metrics">
+          <div class="dash-metrics dash-metrics-line">
             <span><i class="sq bg-smooth"></i>均速 <strong id="kpiVdSpeed">—</strong> km/h</span>
           </div>
         </div>
 
         <!-- 7. 進階圖層（白模 3D 建物預設開啟；路線線條預設關閉可手動開啟） -->
         <div class="dash-section">
-          <div class="optional-layers-title">進階圖層控制</div>
           <div class="optional-chips">
-            <button type="button" id="chipBuildings" class="opt-chip active" data-opt-layer="buildings">3D 建物（白模）</button>
-            <button type="button" id="chipRoutes" class="opt-chip" data-opt-layer="routes">路線線條</button>
+            <button type="button" id="chipBuildings" class="opt-chip active" data-opt-layer="buildings">3D 白模</button>
+            <button type="button" id="chipRoutes" class="opt-chip" data-opt-layer="routes">路線</button>
           </div>
         </div>
       </div>

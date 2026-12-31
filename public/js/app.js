@@ -216,8 +216,8 @@
         const s = st.arrivals?.[1]?.estimateMin ?? '--';
         return `
           <button type="button" class="mrt-mini-row" data-pick-mrt="${st.stationId}">
-            <strong>${escapeHtml(st.stationId)} ${escapeHtml(st.name)}</strong>
-            <span>北上 ${n} 分 · 南下 ${s} 分</span>
+            <strong>${escapeHtml(st.stationId)}</strong>
+            <span>北${n}分 / 南${s}分</span>
           </button>`;
       })
       .join('');

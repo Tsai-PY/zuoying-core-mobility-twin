@@ -253,32 +253,32 @@ body.map-booting .preset-dock {
 .drawer-view { display: flex; flex-direction: column; min-height: 0; max-height: 100%; flex: 1; }
 .panel-header {
   display: flex; align-items: center; justify-content: space-between; gap: 4px;
-  padding: 8px 6px 6px 10px;
+  padding: 5px 6px 5px 10px;
   border-bottom: 1px solid var(--border-glass);
   flex-shrink: 0;
 }
-.panel-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
+.panel-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.2; }
 .panel-title-en { display: none; }
-.meta-line { font-size: 13px; color: var(--text-secondary); line-height: 1.3; }
+.meta-line { font-size: 13px; color: var(--text-secondary); line-height: 1.2; }
 
 .drawer-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px 10px 8px;
+  padding: 4px 10px 6px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
 }
 
-.dashboard-rows { gap: 0; padding: 2px 10px 6px; }
+.dashboard-rows { gap: 0; padding: 0 10px 4px; }
 
 .dash-section {
-  padding: 6px 0 8px;
+  padding: 3px 0 5px;
   border-bottom: 1px solid var(--border-glass);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
 }
 .dash-section:last-child { border-bottom: none; }
 
@@ -385,7 +385,7 @@ body.map-booting .preset-dock {
 /* Segmented Bars & Breakdown Metrics */
 .seg-bar {
   width: 100%;
-  height: 5px;
+  height: 3px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.2);
   display: flex;
@@ -406,12 +406,20 @@ body.map-booting .preset-dock {
 
 .dash-metrics {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px 10px;
-  font-size: 14px;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.25;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dash-metrics-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dash-metrics strong { color: var(--text-primary); }
 
@@ -484,27 +492,31 @@ body.map-booting .preset-dock {
 .mrt-summary-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .mrt-mini-row {
   width: 100%;
   min-height: 48px;
-  padding: 6px 8px;
+  padding: 0 8px;
   border-radius: 10px;
   background: var(--surface-card);
   border: 1px solid var(--border-glass);
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-  font-size: 14px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .mrt-mini-row:hover { border-color: var(--c-congested); }
 .mrt-honest-note {
   font-size: 12px;
   color: var(--c-moderate);
-  line-height: 1.4;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .optional-layers-title {
   font-size: 13px;
@@ -513,18 +525,19 @@ body.map-booting .preset-dock {
 }
 .optional-chips {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 .opt-chip {
   min-height: 48px;
-  padding: 0 10px;
+  padding: 0 6px;
   border-radius: 10px;
   border: 1px solid var(--border-glass);
   background: var(--surface-card);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 .opt-chip.active {
   border-color: var(--border-accent);
