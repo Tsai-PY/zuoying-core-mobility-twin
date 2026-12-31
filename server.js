@@ -53,7 +53,8 @@ app.get('/api/static-gis', (req, res) => {
 
 app.get('/api/snapshot', async (req, res) => {
   try {
-    const mode = ['auto', 'live', 'demo'].includes(req.query.mode) ? req.query.mode : 'auto';
+    // 預設嚴格以模擬資料回應（零 TDX 流量），僅在使用者主動切換 ?mode=live 時才呼叫 TDX
+    const mode = req.query.mode === 'live' ? 'live' : 'demo';
     const snapshot = await mobilityService.getSnapshot(mode);
     res.json(snapshot);
   } catch (err) {
