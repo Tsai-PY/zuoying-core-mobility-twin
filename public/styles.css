@@ -235,13 +235,13 @@ body.map-booting .preset-dock {
 }
 .icon-btn-sm:hover { background: var(--surface-hover); }
 
-/* 2. Left Drawer (P1: 加寬至 344px，清楚容納六類圖層、常駐來源/時間/週期與單行數值) */
+/* 2. Left Drawer (半寬緊湊側欄 184px，每個訊息單行顯示以縮窄上下高度) */
 .left-drawer {
   position: fixed;
-  top: calc(var(--topbar-height) + var(--safe-top) + 12px);
-  left: calc(12px + var(--safe-left));
-  width: 344px;
-  max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 64px);
+  top: calc(var(--topbar-height) + var(--safe-top) + 10px);
+  left: calc(10px + var(--safe-left));
+  width: 184px;
+  max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 56px);
   z-index: 30;
   border-radius: var(--radius-lg);
   display: flex;
@@ -274,7 +274,7 @@ body.map-booting .preset-dock {
 .dashboard-rows { gap: 0; padding: 0 10px 4px; }
 
 .dash-section {
-  padding: 3px 0 5px;
+  padding: 2px 0 4px;
   border-bottom: 1px solid var(--border-glass);
   display: flex;
   flex-direction: column;
@@ -422,17 +422,10 @@ body.map-booting .preset-dock {
   text-overflow: ellipsis;
 }
 
-/* P0: 每圖層常駐資料來源、模擬/真即時、時間戳與更新週期 */
-.layer-prov {
-  font-size: 12px;
-  line-height: 1.25;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.layer-prov.live { color: var(--c-smooth); }
+/* 窄欄下隱藏額外多行溯源列，改以每類單行緊湊資訊呈現（完整溯源保留於詳情卡與頂欄） */
+.layer-prov { display: none; }
+.seg-bar { display: none; }
+.mrt-honest-note { display: none; }
 .dash-metrics strong { color: var(--text-primary); }
 
 .sq {
@@ -878,7 +871,7 @@ kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border-glass
 /* iPad (641px – 1024px) */
 @media (max-width: 1024.98px) and (min-width: 641px) {
   .brand-en, .brand-divider, .brand-sub-inline, .clock-date, .clock-tz { display: none; }
-  .left-drawer { width: 320px; max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 96px); }
+  .left-drawer { width: 176px; max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--safe-bottom) - 90px); }
   .alerts-panel { width: 268px; }
   .preset-dock { bottom: calc(12px + var(--safe-bottom)); padding: 4px 6px; }
   .preset-btn { padding: 0 10px; font-size: 14px; }

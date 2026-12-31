@@ -287,7 +287,7 @@
         });
       }
 
-      // 最外層完全遮罩（隱藏核心區塊外的多餘地圖）
+      // 最外層完全遮罩（隱藏核心區塊外的多餘地圖；已依使用者意見移除虛線街廓外框線）
       const worldOuter = makeRectCCW(119.5, 21.8, 121.2, 23.5);
       const outerHole = makeRectCW(b.minLng - 0.00095, b.minLat - 0.00095, b.maxLng + 0.00095, b.maxLat + 0.00095);
       this.map.addSource('src-outside-mask', {
@@ -300,24 +300,6 @@
         source: 'src-outside-mask',
         paint: { 'fill-color': bgColor, 'fill-opacity': 1 },
       });
-
-      // 低干擾虛線範圍參考框
-      const exactFrame = makeRectCW(b.minLng, b.minLat, b.maxLng, b.maxLat);
-      this.map.addSource('src-block-frame', {
-        type: 'geojson',
-        data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: exactFrame } },
-      });
-      this.map.addLayer({
-        id: 'lyr-block-frame',
-        type: 'line',
-        source: 'src-block-frame',
-        paint: {
-          'line-color': isLight ? '#64748b' : '#475569',
-          'line-width': 1.2,
-          'line-dasharray': [4, 3],
-          'line-opacity': 0.45,
-        },
-      });
     }
 
     /** P0：預設放大白模佔畫面主體（聚焦高雄巨蛋—博愛二路—凹子底立體核心） */
@@ -325,13 +307,13 @@
       if (!this.map) return;
       const w = window.innerWidth;
       const isMobile = w <= 640;
-      const center = isMobile ? [120.3022, 22.6656] : [120.3016, 22.6658];
-      const zoom = isMobile ? 14.5 : w <= 1024 ? 14.8 : 15.1;
+      const center = isMobile ? [120.3022, 22.6656] : [120.3020, 22.6658];
+      const zoom = isMobile ? 14.5 : w <= 1024 ? 14.9 : 15.2;
       const padding = isMobile
         ? { top: 64, bottom: 86, left: 10, right: 10 }
         : w <= 1024
-          ? { top: 72, bottom: 80, left: 330, right: 64 }
-          : { top: 76, bottom: 82, left: 360, right: 76 };
+          ? { top: 72, bottom: 80, left: 192, right: 64 }
+          : { top: 76, bottom: 82, left: 202, right: 76 };
       this.map.easeTo({
         center,
         zoom,
@@ -351,8 +333,8 @@
         w <= 640
           ? { top: 72, bottom: 88, left: 14, right: 14 }
           : w <= 1024
-            ? { top: 78, bottom: 86, left: 332, right: 64 }
-            : { top: 80, bottom: 88, left: 362, right: 76 };
+            ? { top: 78, bottom: 86, left: 192, right: 64 }
+            : { top: 80, bottom: 88, left: 202, right: 76 };
       this.map.fitBounds(
         [
           [b.minLng, b.minLat],
@@ -562,22 +544,7 @@
         },
       });
 
-      // 4. 夜間地標穹頂專屬柔銀輪廓（P2：僅夜間且僅套用於高雄巨蛋地標，保留地標剪影；一般建物維持無藍線）
-      this.map.addLayer({
-        id: 'baimo-landmark-rim',
-        type: 'line',
-        source: 'baimo-buildings',
-        minzoom: 13.0,
-        filter: ['==', ['get', 'lm'], 1],
-        layout: { visibility: nightLightVis },
-        paint: {
-          'line-color': '#cbd5e1',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 16, 1.3],
-          'line-opacity': 0.36,
-        },
-      });
-
-      // 5. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示）
+      // 4. 夜間 GPU 建築窗光點（僅夜間且開啟 3D 建物時顯示；已依使用者意見移除巨蛋輪廓線，只保留建物面與陰影）
       this.map.addLayer({
         id: 'baimo-window-lights',
         type: 'circle',
@@ -1129,9 +1096,6 @@
       for (const cid of ['lyr-routes-bus-casing', 'lyr-routes-klrt-casing']) {
         if (this.map.getLayer(cid)) this.map.setPaintProperty(cid, 'line-color', casingColor);
       }
-      if (this.map.getLayer('baimo-landmark-rim')) {
-        this.map.setLayoutProperty('baimo-landmark-rim', 'visibility', !isLight && this.layers.buildings ? 'visible' : 'none');
-      }
       if (this.map.getLayer('baimo-window-lights')) {
         const showLights = !isLight && this.layers.buildings;
         if (showLights) this.ensureWindowLightsLoaded();
@@ -1212,9 +1176,6 @@
         if (key === 'buildings') {
           for (const lid of ['baimo-ao-shadow', 'baimo-buildings-landmark', 'baimo-buildings-tall', 'baimo-buildings-detail']) {
             if (this.map.getLayer(lid)) this.map.setLayoutProperty(lid, 'visibility', vis);
-          }
-          if (this.map.getLayer('baimo-landmark-rim')) {
-            this.map.setLayoutProperty('baimo-landmark-rim', 'visibility', visible && this.theme !== 'light' ? 'visible' : 'none');
           }
           if (this.map.getLayer('baimo-window-lights')) {
             const showLights = visible && this.theme !== 'light';
