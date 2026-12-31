@@ -189,7 +189,29 @@
           <div class="mrt-honest-note">※ 到站看板，非列車位置（TDX 不提供捷運即時列車 GPS）</div>
         </div>
 
-        <!-- 4. 進階圖層（白模 3D 建物預設開啟；路線線條預設關閉可手動開啟） -->
+        <!-- 4. YouBike 2.0 即時可租／可還站點 -->
+        <div class="dash-section">
+          <div class="dash-row-head">
+            <button type="button" class="dash-title-btn" data-open-tab="bike">
+              <span class="row-icon icon-bike" aria-hidden="true">🚲</span>
+              <span class="row-name">單車</span>
+              <strong id="kpiBikeCount" class="row-num">--</strong>
+              <span class="row-unit">站</span>
+              <span class="chevron">›</span>
+            </button>
+            <span id="tsBike" class="ts-code">--:--:--</span>
+            <button type="button" class="eye-btn active" data-layer-toggle="bikes" aria-label="顯示或隱藏 YouBike 站點" title="切換 YouBike 站點"></button>
+          </div>
+          <div class="seg-bar" aria-hidden="true">
+            <div id="segBikeRent" class="seg-fill bg-bike" style="width:50%"></div>
+          </div>
+          <div class="dash-metrics">
+            <span><i class="sq bg-bike"></i>可借 <strong id="kpiBikeRent">--</strong></span>
+            <span><i class="sq bg-muted"></i>可還 <strong id="kpiBikeReturn">--</strong></span>
+          </div>
+        </div>
+
+        <!-- 5. 進階圖層（白模 3D 建物預設開啟；路線線條預設關閉可手動開啟） -->
         <div class="dash-section">
           <div class="optional-layers-title">進階圖層控制</div>
           <div class="optional-chips">
@@ -219,10 +241,11 @@
       <div class="search-input-wrap">
         <input type="search" id="searchInput" class="search-input" placeholder="輸入路線（紅35、301）、車號或 R14…" autocomplete="off">
       </div>
-      <div class="tab-bar tab-bar-3" role="tablist" aria-label="運具分類">
+      <div class="tab-bar tab-bar-4" role="tablist" aria-label="運具分類">
         <button type="button" class="tab-btn active" role="tab" data-tab="bus" aria-selected="true">公車</button>
         <button type="button" class="tab-btn" role="tab" data-tab="lrt" aria-selected="false">輕軌</button>
         <button type="button" class="tab-btn" role="tab" data-tab="mrt" aria-selected="false">捷運</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="bike" aria-selected="false">單車</button>
       </div>
       <div id="searchResultList" class="drawer-scroll result-list" role="list"></div>
     </section>
@@ -265,6 +288,7 @@
         <div class="legend-item"><i class="sq bg-bus"></i>市區公車（即時位置）</div>
         <div class="legend-item"><i class="sq" style="background:var(--c-lrt)"></i>環狀輕軌（即時位置）</div>
         <div class="legend-item"><i class="sq bg-congested"></i>捷運 R14/R13（到站看板）</div>
+        <div class="legend-item"><i class="sq bg-bike"></i>YouBike 2.0（可借／可還）</div>
       </div>
       <div id="modeBadgePill" class="mode-badge">KHH-CORE · 平面底圖 · 僅三運具</div>
     </div>

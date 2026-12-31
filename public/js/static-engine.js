@@ -152,21 +152,19 @@
         { stopId: 'ZC12', name: '聯合醫院（中華一路）', road: '中華一路／美術館路', lng: 120.2932, lat: 22.6594, routes: ['217'] },
       ];
       this.bikeBase = [
-        { stationUid: 'KHH501201001', name: '捷運巨蛋站(2號出口)', road: '博愛二路／文信路', lng: 120.3022, lat: 22.6662, capacity: 42 },
-        { stationUid: 'KHH501201002', name: '捷運巨蛋站(5號出口)', road: '博愛二路／漢神巨蛋', lng: 120.3027, lat: 22.6675, capacity: 48 },
+        { stationUid: 'KHH501201001', name: '捷運巨蛋站(2號出口)', road: '博愛二路／文信路', lng: 120.3025, lat: 22.6662, capacity: 42 },
+        { stationUid: 'KHH501201002', name: '捷運巨蛋站(5號出口)', road: '博愛二路／漢神巨蛋', lng: 120.3031, lat: 22.6682, capacity: 48 },
         { stationUid: 'KHH501201003', name: '瑞豐夜市(裕誠南屏)', road: '裕誠路／南屏路', lng: 120.2994, lat: 22.6658, capacity: 36 },
-        { stationUid: 'KHH501201004', name: '三民家商(裕誠路)', road: '裕誠路／南屏路北', lng: 120.2992, lat: 22.6671, capacity: 30 },
+        { stationUid: 'KHH501201004', name: '三民家商(裕誠路)', road: '裕誠路／南屏路北', lng: 120.2992, lat: 22.6674, capacity: 30 },
         { stationUid: 'KHH501201005', name: '凹子底森林公園(至聖路)', road: '至聖路／南屏路', lng: 120.3002, lat: 22.6606, capacity: 34 },
         { stationUid: 'KHH501201006', name: '凹子底森林公園(神農路)', road: '神農路／博愛二路', lng: 120.3020, lat: 22.6588, capacity: 32 },
         { stationUid: 'KHH501201007', name: '捷運凹子底站(4號出口)', road: '博愛二路／大順一路', lng: 120.3033, lat: 22.6578, capacity: 44 },
         { stationUid: 'KHH501201008', name: '輕軌龍華國小站(C23)', road: '大順一路／龍德路', lng: 120.2977, lat: 22.6582, capacity: 28 },
-        { stationUid: 'KHH501201009', name: '輕軌聯合醫院站(C22)', road: '中華一路／美術館路', lng: 120.2935, lat: 22.6596, capacity: 26 },
         { stationUid: 'KHH501201010', name: '明誠富國路口', road: '明誠二路／富國路', lng: 120.3062, lat: 22.6625, capacity: 24 },
         { stationUid: 'KHH501201011', name: '自由裕誠路口', road: '自由二路／裕誠路', lng: 120.3086, lat: 22.6659, capacity: 26 },
         { stationUid: 'KHH501201012', name: '自由明誠路口', road: '自由二路／明誠二路', lng: 120.3086, lat: 22.6627, capacity: 24 },
-        { stationUid: 'KHH501201013', name: '明誠中華路口', road: '中華一路／明誠三路', lng: 120.2928, lat: 22.6634, capacity: 22 },
-        { stationUid: 'KHH501201014', name: '新莊仔博愛路口', road: '新莊仔路／博愛二路', lng: 120.3032, lat: 22.6711, capacity: 26 },
-      ];
+        { stationUid: 'KHH501201014', name: '新莊仔博愛路口', road: '新莊仔路／博愛二路', lng: 120.3034, lat: 22.6711, capacity: 26 },
+      ].filter((s) => inCore(s.lng, s.lat));
       this.parkBase = [
         { id: 'PK-ARENA', name: '漢神巨蛋地下停車場', kind: '路外立體', road: '博愛二路 777 號', lng: 120.3019, lat: 22.6675, totalSpaces: 1450, fare: '汽車 50 元/時（消費折抵）' },
         { id: 'PK-RUIFENG', name: '瑞豐夜市南屏平面停車場', kind: '路外平面', road: '南屏路／裕誠路口', lng: 120.2988, lat: 22.6654, totalSpaces: 180, fare: '汽車 40 元/半時' },

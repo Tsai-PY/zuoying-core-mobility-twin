@@ -113,11 +113,12 @@
       this.followingKey = null;
       this.orbitActive = false;
 
-      // v6.0：三運具標記＋精細輕量白模 3D 建物預設開啟；路線線條預設關閉（可手動開啟）
+      // v6.3：公車／輕軌／捷運／YouBike 2.0＋白模 3D 建物預設開啟；路線線條預設關閉
       this.layers = {
         buses: true,
         lrt: true,
         mrt: true,
+        bikes: true,
         buildings: true,
         routes: false,
       };
@@ -127,6 +128,7 @@
       this.routeLookup = new Map();
       this.vehicleMarkers = new Map(); // 公車 & 輕軌即時標記（放大顯示，縮小時由 GPU 叢集取代）
       this.mrtMarkers = new Map();     // 捷運 R14 / R13 固定車站看板標記（不移動）
+      this.bikeMarkers = new Map();    // YouBike 2.0 站點與可借／可還標記
       this.gmap = null;
       this.gMarkers = [];
       this.initStartMs = performance.now();
@@ -537,6 +539,9 @@
       for (const entry of this.mrtMarkers.values()) {
         entry.el.style.display = showIndividual ? 'inline-flex' : 'none';
       }
+      for (const entry of this.bikeMarkers.values()) {
+        entry.el.style.display = showIndividual ? 'inline-flex' : 'none';
+      }
     }
 
     updateSnapshot(snapshot) {
@@ -592,6 +597,23 @@
         }
       }
 
+      // 3. YouBike 2.0 站點與可租／可還數量標記
+      const activeBikeKeys = new Set();
+      if (this.layers.bikes) {
+        for (const bk of snapshot.bikes || []) {
+          const key = `bike:${bk.id}`;
+          activeBikeKeys.add(key);
+          const label = `🚲 借${bk.availableRent}/還${bk.availableReturn}`;
+          this.upsertBikeMarker(key, bk, label);
+        }
+      }
+      for (const [key, entry] of this.bikeMarkers.entries()) {
+        if (!activeBikeKeys.has(key)) {
+          entry.marker.remove();
+          this.bikeMarkers.delete(key);
+        }
+      }
+
       this.syncClusterSource();
       this.updateZoomClusteringVisibility();
     }
@@ -617,6 +639,17 @@
             id: entry.item.stationId,
             entityType: 'mrt_station',
             color: '#e11d48',
+          },
+          geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
+        });
+      }
+      for (const entry of this.bikeMarkers.values()) {
+        features.push({
+          type: 'Feature',
+          properties: {
+            id: entry.item.id,
+            entityType: 'bike',
+            color: '#a3e635',
           },
           geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
         });
@@ -670,6 +703,32 @@
       } else {
         entry.el.textContent = label;
         entry.item = station;
+      }
+      entry.el.classList.toggle('selected', this.selectedKey === key);
+    }
+
+    upsertBikeMarker(key, bike, label) {
+      let entry = this.bikeMarkers.get(key);
+      const tip = `${bike.name}（可借 ${bike.availableRent} 輛 / 可還 ${bike.availableReturn} 格）`;
+      if (!entry) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'map-pill transit-top bike';
+        el.title = tip;
+        el.textContent = label;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.selectEntity('bike', bike.id, true);
+        });
+        const marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([bike.lng, bike.lat])
+          .addTo(this.map);
+        entry = { marker, el, item: bike };
+        this.bikeMarkers.set(key, entry);
+      } else {
+        entry.el.textContent = label;
+        entry.el.title = tip;
+        entry.item = bike;
       }
       entry.el.classList.toggle('selected', this.selectedKey === key);
     }
@@ -767,6 +826,7 @@
       if (type === 'bus') return s.buses.find((x) => x.id === id);
       if (type === 'lrt') return s.lrtTrains.find((x) => x.id === id);
       if (type === 'mrt_station') return s.mrtStations.find((x) => x.stationId === id);
+      if (type === 'bike') return (s.bikes || []).find((x) => x.id === id);
       return null;
     }
 
@@ -775,6 +835,7 @@
       this.selectedKey = key;
       for (const [k, entry] of this.vehicleMarkers.entries()) entry.el.classList.toggle('selected', k === key);
       for (const [k, entry] of this.mrtMarkers.entries()) entry.el.classList.toggle('selected', k === key);
+      for (const [k, entry] of this.bikeMarkers.entries()) entry.el.classList.toggle('selected', k === key);
 
       const item = this.findItem(type, id);
       const liveEntry = this.vehicleMarkers.get(key);
@@ -791,6 +852,7 @@
       this.followingKey = null;
       for (const entry of this.vehicleMarkers.values()) entry.el.classList.remove('selected');
       for (const entry of this.mrtMarkers.values()) entry.el.classList.remove('selected');
+      for (const entry of this.bikeMarkers.values()) entry.el.classList.remove('selected');
     }
 
     toggleFollow(type, id) {
@@ -900,6 +962,7 @@
       if (this.layers.buses) this.snapshot.buses.forEach((b) => add(b, b.routeName, '#0284c7'));
       if (this.layers.lrt) this.snapshot.lrtTrains.forEach((t) => add(t, t.trainNo, '#059669'));
       if (this.layers.mrt) this.snapshot.mrtStations.forEach((s) => add(s, `${s.stationId} ${s.name}`, '#e11d48'));
+      if (this.layers.bikes) (this.snapshot.bikes || []).forEach((bk) => add(bk, `${bk.name} 借${bk.availableRent}/還${bk.availableReturn}`, '#65a30d'));
     }
   }
 

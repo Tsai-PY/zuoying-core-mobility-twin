@@ -478,6 +478,9 @@ body.map-booting .preset-dock {
 .tab-bar-3 {
   grid-template-columns: repeat(3, 1fr);
 }
+.tab-bar-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
 .mrt-summary-list {
   display: flex;
   flex-direction: column;
@@ -812,5 +815,5 @@ kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border-glass
   .bottom-right-stack { bottom: calc(82px + var(--safe-bottom)); right: calc(10px + var(--safe-right)); }
   #btnCompass, #btnThemeToggle, #btnBuildingsToggle, #btnResetHome { display: none; }
   .engine-switch-row, .shortcut-grid { grid-template-columns: 1fr; }
-  .tab-bar { grid-template-columns: repeat(3, 1fr); }
+  .tab-bar { grid-template-columns: repeat(4, 1fr); }
 }

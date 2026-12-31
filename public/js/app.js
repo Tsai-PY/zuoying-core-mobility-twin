@@ -46,6 +46,7 @@
       'viewOverview', 'viewSearch', 'viewDetail', 'btnCollapseLeft', 'btnExpandLeft', 'collapsedSummary',
       'kpiBusCount', 'tsBus', 'segBusMoving', 'kpiBusMoving', 'kpiBusStopped', 'kpiBusSpeed',
       'kpiLrtCount', 'tsLrt', 'kpiMrtCount', 'tsMrt', 'mrtBoardSummary',
+      'kpiBikeCount', 'tsBike', 'segBikeRent', 'kpiBikeRent', 'kpiBikeReturn',
       'btnOpenSearch', 'btnBackOverviewFromSearch', 'btnCloseSearch', 'searchInput', 'searchResultList',
       'btnBackFromDetail', 'btnCloseDetail', 'detailContent', 'btnDetailAction',
       'presetDock', 'presetButtons', 'btnOrbit', 'modeBadgePill',
@@ -218,7 +219,20 @@
       })
       .join('');
 
-    els.collapsedSummary.textContent = `公車 ${summary.busCount} · 輕軌 ${summary.lrtTrainCount} · 捷運 ${(mrtStations || []).length} 站`;
+    // 4. YouBike 2.0 租借站點與可借／可還數
+    if (els.kpiBikeCount) {
+      const bikes = snap.bikes || [];
+      const rent = summary.totalRentBikes ?? bikes.reduce((a, b) => a + b.availableRent, 0);
+      const ret = summary.totalReturnSpaces ?? bikes.reduce((a, b) => a + b.availableReturn, 0);
+      const totalSlots = rent + ret;
+      els.kpiBikeCount.textContent = bikes.length;
+      if (els.tsBike) els.tsBike.textContent = formatTimeOnly(ts.bike || meta.updatedAt);
+      if (els.kpiBikeRent) els.kpiBikeRent.textContent = rent;
+      if (els.kpiBikeReturn) els.kpiBikeReturn.textContent = ret;
+      if (els.segBikeRent) els.segBikeRent.style.width = totalSlots ? `${(rent / totalSlots) * 100}%` : '0%';
+    }
+
+    els.collapsedSummary.textContent = `公車 ${summary.busCount} · 輕軌 ${summary.lrtTrainCount} · 單車 ${(snap.bikes || []).length} 站`;
 
     if (!els.viewSearch.classList.contains('hidden')) renderSearchList();
     if (!els.viewDetail.classList.contains('hidden') && state.selected) {
@@ -327,10 +341,24 @@
           </button>`;
         })
         .join('');
+    } else if (state.activeTab === 'bike') {
+      html = (s.bikes || [])
+        .filter((b) => !q || b.name.toLowerCase().includes(q) || b.road.toLowerCase().includes(q))
+        .map(
+          (b) => `
+          <button type="button" class="result-item" data-pick-type="bike" data-pick-id="${b.id}">
+            <div class="result-main">
+              <div class="result-title">🚲 ${escapeHtml(b.name)}</div>
+              <div class="result-sub">${escapeHtml(b.road)}</div>
+            </div>
+            <span class="result-badge bike">借 ${b.availableRent} / 還 ${b.availableReturn}</span>
+          </button>`
+        )
+        .join('');
     }
 
     els.searchResultList.innerHTML =
-      html || '<div class="meta-line" style="padding:16px 4px;">查無符合的公車、輕軌或捷運站。</div>';
+      html || '<div class="meta-line" style="padding:16px 4px;">查無符合的公車、輕軌、捷運或 YouBike 站點。</div>';
   }
 
   function openDetail(type, item) {
@@ -387,6 +415,21 @@
         <div class="detail-sub">${escapeHtml(item.address)}</div>
         ${rows}
         <div class="mrt-honest-note">※ TDX 未提供高雄捷運即時列車 GPS，此處僅顯示固定車站雙向到站分鐘數，不模擬移動列車。</div>`;
+    } else if (type === 'bike') {
+      els.detailContent.innerHTML = `
+        <span class="detail-badge" style="color:var(--c-bike);background:rgba(163,230,53,0.16)">YouBike 2.0 租借站</span>
+        <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
+        <div class="detail-sub">${escapeHtml(item.road)}</div>
+        <div class="detail-kpi-grid">
+          <div class="detail-kpi-box"><div class="detail-kpi-label">可借車輛</div><div class="detail-kpi-val" style="color:var(--c-bike)">${item.availableRent}</div></div>
+          <div class="detail-kpi-box"><div class="detail-kpi-label">可還空位</div><div class="detail-kpi-val">${item.availableReturn}</div></div>
+        </div>
+        <div class="telemetry-list">
+          <div class="telemetry-row"><span>一般車 2.0</span><strong>${item.generalBikes ?? item.availableRent} 輛</strong></div>
+          <div class="telemetry-row"><span>電輔車 2.0E</span><strong>${item.electricBikes ?? 0} 輛</strong></div>
+          <div class="telemetry-row"><span>總停車柱</span><strong>${item.capacity ?? (item.availableRent + item.availableReturn)} 柱</strong></div>
+          <div class="telemetry-row"><span>資料時間</span><strong>${formatTimeOnly(item.dataTime)}</strong></div>
+        </div>`;
     }
   }
 
