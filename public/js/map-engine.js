@@ -649,7 +649,7 @@
           properties: {
             id: entry.item.id,
             entityType: 'bike',
-            color: '#a3e635',
+            color: '#f59e0b',
           },
           geometry: { type: 'Point', coordinates: [entry.item.lng, entry.item.lat] },
         });
@@ -962,7 +962,7 @@
       if (this.layers.buses) this.snapshot.buses.forEach((b) => add(b, b.routeName, '#0284c7'));
       if (this.layers.lrt) this.snapshot.lrtTrains.forEach((t) => add(t, t.trainNo, '#059669'));
       if (this.layers.mrt) this.snapshot.mrtStations.forEach((s) => add(s, `${s.stationId} ${s.name}`, '#e11d48'));
-      if (this.layers.bikes) (this.snapshot.bikes || []).forEach((bk) => add(bk, `${bk.name} 借${bk.availableRent}/還${bk.availableReturn}`, '#65a30d'));
+      if (this.layers.bikes) (this.snapshot.bikes || []).forEach((bk) => add(bk, `${bk.name} 借${bk.availableRent}/還${bk.availableReturn}`, '#f59e0b'));
     }
   }
 

@@ -417,7 +417,7 @@
         <div class="mrt-honest-note">※ TDX 未提供高雄捷運即時列車 GPS，此處僅顯示固定車站雙向到站分鐘數，不模擬移動列車。</div>`;
     } else if (type === 'bike') {
       els.detailContent.innerHTML = `
-        <span class="detail-badge" style="color:var(--c-bike);background:rgba(163,230,53,0.16)">YouBike 2.0 租借站</span>
+        <span class="detail-badge" style="color:var(--c-bike);background:rgba(245,158,11,0.18)">YouBike 2.0 租借站</span>
         <h2 class="detail-heading">${escapeHtml(item.name)}</h2>
         <div class="detail-sub">${escapeHtml(item.road)}</div>
         <div class="detail-kpi-grid">

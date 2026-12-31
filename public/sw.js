@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zuoying-core-mobility-v6.3';
+const CACHE_NAME = 'zuoying-core-mobility-v6.3.1';
 const TILE_CACHE = 'zuoying-tiles-v6.3';
 const APP_SHELL = [
   './',

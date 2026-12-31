@@ -24,7 +24,7 @@
   --c-congested: #f43f5e;
   --c-bus: #22d3ee;
   --c-lrt: #34d399;
-  --c-bike: #a3e635;
+  --c-bike: #f59e0b;
   --c-parking: #60a5fa;
   --c-eta: #c084fc;
   --c-eta-dim: #7c3aed;
@@ -66,7 +66,7 @@
   --c-congested: #dc2626;
   --c-bus: #0284c7;
   --c-lrt: #059669;
-  --c-bike: #65a30d;
+  --c-bike: #d97706;
   --c-parking: #2563eb;
   --c-eta: #7c3aed;
   --c-eta-dim: #a855f7;
@@ -558,7 +558,7 @@ body.map-booting .preset-dock {
   background: rgba(45, 212, 191, 0.16); color: var(--c-smooth);
   font-variant-numeric: tabular-nums;
 }
-.result-badge.bike { background: rgba(163, 230, 53, 0.16); color: var(--c-bike); }
+.result-badge.bike { background: rgba(245, 158, 11, 0.18); color: var(--c-bike); }
 .result-badge.parking { background: rgba(96, 165, 250, 0.18); color: var(--c-parking); }
 .result-badge.eta { background: rgba(192, 132, 252, 0.18); color: var(--c-eta); }
 .result-badge.moderate { background: rgba(251, 146, 60, 0.18); color: var(--c-moderate); }
@@ -713,7 +713,7 @@ body.map-booting .preset-dock {
 .map-pill.lrt { border-color: var(--c-lrt); background: rgba(6, 46, 36, 0.94); }
 .map-pill.mrt { border-color: #f43f5e; background: rgba(69, 10, 26, 0.95); color: #ffe4e6; }
 .map-pill.transit-top { z-index: 12; }
-.map-pill.bike { border-color: var(--c-bike); background: rgba(26, 46, 12, 0.9); color: #ecfccb; }
+.map-pill.bike { border-color: #f59e0b; background: rgba(69, 26, 3, 0.94); color: #fef3c7; }
 .map-pill.parking { border-color: var(--c-parking); background: rgba(18, 36, 72, 0.92); color: #dbeafe; }
 .map-pill.parking.full { border-color: var(--c-congested); background: rgba(69, 10, 26, 0.94); }
 .map-pill.eta { border-color: var(--c-eta); background: rgba(36, 18, 60, 0.9); }
