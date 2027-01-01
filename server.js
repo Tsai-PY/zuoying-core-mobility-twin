@@ -58,7 +58,9 @@ app.get('/api/snapshot', async (req, res) => {
   try {
     // 預設嚴格以模擬資料回應（零 TDX 流量），僅在使用者主動切換 ?mode=live 時才呼叫 TDX
     const mode = req.query.mode === 'live' ? 'live' : 'demo';
-    const snapshot = await mobilityService.getSnapshot(mode);
+    const forceRefresh = req.query.refresh === '1';
+    res.setHeader('Cache-Control', 'no-store');
+    const snapshot = await mobilityService.getSnapshot(mode, forceRefresh);
     res.json(snapshot);
   } catch (err) {
     console.error('[API /api/snapshot error]', err);
