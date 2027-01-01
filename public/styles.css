@@ -210,15 +210,38 @@ body.map-booting .preset-dock {
 .clock-tz { font-size: 14px; color: var(--text-muted); }
 
 .top-actions { display: flex; align-items: center; gap: 8px; }
-.status-pill {
-  display: inline-flex; align-items: center; gap: 8px;
-  min-height: 48px; padding: 0 14px; border-radius: var(--radius-pill);
-  background: var(--surface-card); border: 1px solid var(--border-glass);
-  font-size: 14px; font-weight: 600; white-space: nowrap;
+.mode-switch-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  border: 1px solid var(--border-glass);
 }
-.status-badge-static { cursor: default; }
-.status-pill:not(.status-badge-static):hover { border-color: var(--border-accent); }
-.status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c-smooth); box-shadow: 0 0 8px var(--c-smooth); }
+.mode-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.mode-seg-btn:hover { color: var(--text-primary); background: var(--surface-hover); }
+.mode-seg-btn.active {
+  background: rgba(251, 146, 60, 0.2);
+  color: var(--c-moderate);
+}
+#btnModeLive.active {
+  background: rgba(45, 212, 191, 0.22);
+  color: var(--c-smooth);
+}
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c-smooth); box-shadow: 0 0 8px var(--c-smooth); flex-shrink: 0; }
 .status-dot.demo { background: var(--c-moderate); box-shadow: 0 0 8px var(--c-moderate); }
 .status-dot.offline { background: var(--c-congested); box-shadow: none; }
 
@@ -884,8 +907,8 @@ kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border-glass
   :root { --topbar-height: 56px; }
   .hide-mobile, .brand-en, .brand-divider, .brand-sub-inline, .clock-group, .alerts-panel, .collapsed-pill { display: none !important; }
   .show-mobile-flex { display: flex; }
-  .top-bar { padding: var(--safe-top) calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left)); }
-  .status-pill { padding: 0 10px; font-size: 14px; }
+  .top-bar { padding: var(--safe-top) calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left)); gap: 6px; }
+  .mode-seg-btn { padding: 0 8px; font-size: 13px; gap: 4px; min-height: 44px; }
 
   .left-drawer {
     top: auto; left: 0; right: 0;

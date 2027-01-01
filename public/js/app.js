@@ -11,8 +11,9 @@
     config: null,
     staticGis: null,
     snapshot: null,
-    // 預設以「模擬即時模式（省流量）」啟動，避免每次開頁自動消耗 TDX API 流量；有後端金鑰時可隨時一鍵切至「TDX 真即時」
+    // 預設以「模擬連線（省流量）」啟動，避免開頁自動消耗 TDX 額度；可隨時點選「TDX 即時」切換
     mode: 'demo',
+    proxyBaseUrl: '',
     activePresetId: '05',
     activeTab: 'bus',
     searchQuery: '',
@@ -42,7 +43,7 @@
 
   function cacheDom() {
     const ids = [
-      'offlineBanner', 'clockDate', 'clockTime', 'demoStatusBadge', 'btnModeToggle', 'statusDot', 'statusLabel',
+      'offlineBanner', 'clockDate', 'clockTime', 'btnModeDemo', 'btnModeLive', 'tdxProxyInput', 'btnApplyTdxProxy', 'tdxProxyMsg',
       'btnRefreshNow', 'btnOpenInfo', 'btnFullscreen', 'leftDrawer', 'mobileDrawerHandle',
       'viewOverview', 'viewSearch', 'viewDetail', 'btnCollapseLeft', 'btnExpandLeft', 'collapsedSummary',
       'kpiBusCount', 'tsBus', 'segBusMoving', 'kpiBusMoving', 'kpiBusStopped', 'kpiBusSpeed', 'provBus',
@@ -98,12 +99,16 @@
         }
       }
 
-      if (state.config.googleMapsApiKey) els.gmapsKeyInput.value = state.config.googleMapsApiKey;
+      const savedProxy = (() => {
+        try { return (localStorage.getItem('zuoying-tdx-proxy-url') || '').trim().replace(/\/+$/, ''); } catch (_) { return ''; }
+      })();
+      if (savedProxy) {
+        state.proxyBaseUrl = savedProxy;
+        if (els.tdxProxyInput) els.tdxProxyInput.value = savedProxy;
+      }
 
-      // 僅在後端確實具備 TDX 金鑰時才顯示「真即時／模擬」切換按鈕；否則移除切換按鈕，僅呈現「模擬展示」純徽章
-      const canLive = Boolean(state.config?.hasTdxCredentials);
-      els.demoStatusBadge.classList.toggle('hidden', canLive);
-      els.btnModeToggle.classList.toggle('hidden', !canLive);
+      if (state.config.googleMapsApiKey) els.gmapsKeyInput.value = state.config.googleMapsApiKey;
+      updateModeButtonsUI();
 
       renderPresetButtons();
 
@@ -150,17 +155,27 @@
       setInterval(fetchSnapshot, intervalMs);
     } catch (err) {
       console.error('[Bootstrap error]', err);
-      els.statusLabel.textContent = '初始化失敗';
-      els.statusDot.className = 'status-dot offline';
       document.body.classList.remove('map-booting');
       els.mapLoadingOverlay?.classList.add('ready');
     }
   }
 
+  function updateModeButtonsUI() {
+    const isLive = state.mode === 'live';
+    els.btnModeDemo?.classList.toggle('active', !isLive);
+    els.btnModeDemo?.setAttribute('aria-pressed', String(!isLive));
+    els.btnModeLive?.classList.toggle('active', isLive);
+    els.btnModeLive?.setAttribute('aria-pressed', String(isLive));
+  }
+
   async function fetchSnapshot() {
     try {
       let data;
-      if (staticEngine) {
+      if (state.mode === 'live' && state.proxyBaseUrl) {
+        const res = await fetch(`${state.proxyBaseUrl}/api/snapshot?mode=live`);
+        if (!res.ok) throw new Error(`代理伺服器 HTTP ${res.status}`);
+        data = await res.json();
+      } else if (staticEngine) {
         data = staticEngine.getSnapshot();
       } else {
         const res = await fetch(`./api/snapshot?mode=${encodeURIComponent(state.mode)}`);
@@ -179,8 +194,10 @@
       }
     } catch (err) {
       console.warn('[Snapshot error]', err.message);
-      els.statusDot.className = 'status-dot offline';
-      els.statusLabel.textContent = '連線異常';
+      if (state.mode === 'live') {
+        state.mode = 'demo';
+        updateModeButtonsUI();
+      }
     }
   }
 
@@ -191,8 +208,7 @@
     const ts = meta.timestamps || {};
     const isLive = meta.mode === 'live';
 
-    els.statusDot.className = `status-dot ${isLive ? '' : 'demo'}`;
-    els.statusLabel.textContent = isLive ? 'TDX 真即時' : '模擬即時（省流量）';
+    updateModeButtonsUI();
     const modeTag = isLive ? '真即時' : '模擬';
     const setProv = (el, t, src, cycle) => {
       if (!el) return;
@@ -599,10 +615,53 @@
   }
 
   function bindEvents() {
-    els.btnModeToggle.addEventListener('click', () => {
-      if (!state.config?.hasTdxCredentials) return;
-      state.mode = state.mode === 'demo' ? 'live' : 'demo';
+    els.btnModeDemo?.addEventListener('click', () => {
+      state.mode = 'demo';
+      updateModeButtonsUI();
       fetchSnapshot();
+    });
+    els.btnModeLive?.addEventListener('click', async () => {
+      const hasBackendLive = Boolean(state.config?.hasTdxCredentials) || Boolean(state.proxyBaseUrl);
+      if (!hasBackendLive) {
+        if (els.tdxProxyMsg) {
+          els.tdxProxyMsg.textContent = '目前為純靜態網頁，尚無 TDX 後端代理。請於本機啟動 server.js 開啟 http://localhost:3080，或在上方輸入代理網址後套用。';
+          els.tdxProxyMsg.classList.remove('hidden');
+        }
+        els.infoDialog?.showModal();
+        return;
+      }
+      state.mode = 'live';
+      updateModeButtonsUI();
+      await fetchSnapshot();
+    });
+    els.btnApplyTdxProxy?.addEventListener('click', async () => {
+      const url = (els.tdxProxyInput?.value || '').trim().replace(/\/+$/, '');
+      if (!url) {
+        state.proxyBaseUrl = '';
+        try { localStorage.removeItem('zuoying-tdx-proxy-url'); } catch (_) {}
+        if (els.tdxProxyMsg) { els.tdxProxyMsg.textContent = '已清除自訂代理網址，切回模擬連線。'; els.tdxProxyMsg.classList.remove('hidden'); }
+        state.mode = 'demo';
+        updateModeButtonsUI();
+        return;
+      }
+      try {
+        const res = await fetch(`${url}/api/config`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const cfg = await res.json();
+        if (!cfg.hasTdxCredentials) throw new Error('此代理伺服器尚未設定 TDX 金鑰');
+        state.proxyBaseUrl = url;
+        try { localStorage.setItem('zuoying-tdx-proxy-url', url); } catch (_) {}
+        state.mode = 'live';
+        updateModeButtonsUI();
+        els.tdxProxyMsg?.classList.add('hidden');
+        els.infoDialog?.close();
+        await fetchSnapshot();
+      } catch (err) {
+        if (els.tdxProxyMsg) {
+          els.tdxProxyMsg.textContent = `連線代理失敗：${err.message}`;
+          els.tdxProxyMsg.classList.remove('hidden');
+        }
+      }
     });
     els.btnRefreshNow.addEventListener('click', () => fetchSnapshot());
     els.btnOpenInfo.addEventListener('click', () => els.infoDialog.showModal());

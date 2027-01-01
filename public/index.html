@@ -86,15 +86,15 @@
     </div>
 
     <div class="top-actions">
-      <!-- 無後端 TDX 金鑰時以純狀態徽章明確標示「模擬展示」（移除無效切換按鈕）；有金鑰時才顯示切換按鈕 -->
-      <span id="demoStatusBadge" class="status-pill status-badge-static" role="status">
-        <span class="status-dot demo"></span>
-        <span>模擬展示</span>
-      </span>
-      <button type="button" id="btnModeToggle" class="status-pill hidden" title="點擊切換「模擬即時（省流量）」與「TDX 真即時」">
-        <span id="statusDot" class="status-dot demo"></span>
-        <span id="statusLabel">模擬即時（省流量）</span>
-      </button>
+      <!-- 雙模式明確切換：模擬連線（預設省流量） vs. TDX 即時連線 -->
+      <div id="modeSwitchGroup" class="mode-switch-group" role="group" aria-label="資料連線模式選擇">
+        <button type="button" id="btnModeDemo" class="mode-seg-btn active" aria-pressed="true" title="模擬連線（省流量，不消耗 TDX 額度）">
+          <span class="status-dot demo"></span><span>模擬連線</span>
+        </button>
+        <button type="button" id="btnModeLive" class="mode-seg-btn" aria-pressed="false" title="TDX 即時連線（透過後端代理取得真實即時資料）">
+          <span class="status-dot"></span><span>TDX 即時</span>
+        </button>
+      </div>
       <button type="button" id="btnRefreshNow" class="icon-btn hide-mobile" title="立即重新整理資料" aria-label="立即重新整理資料">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>
@@ -377,8 +377,16 @@
       </section>
 
       <section class="dialog-section">
-        <h2>真即時 TDX 後端代理與資安</h2>
-        <p>TDX Client ID / Secret 僅存於後端代理（<code>server.js</code> 或 Netlify Functions），絕不寫入前端程式碼、GitHub Repo 或 README。未設定後端金鑰或於 GitHub Pages 純靜態執行時，畫面明確標示「模擬展示」並移除切換按鈕。</p>
+        <h2>TDX 即時連線與模擬連線設定</h2>
+        <p>系統提供「<strong>模擬連線</strong>（預設省流量，零 TDX 額度消耗）」與「<strong>TDX 即時</strong>」兩種切換。TDX 金鑰僅存於後端代理（<code>server.js</code> 讀取本機 <code>.env</code> 或雲端環境變數），絕不寫入前端或 GitHub。</p>
+        <div class="gmaps-key-box">
+          <label for="tdxProxyInput" class="input-label">TDX 後端代理網址（純靜態 GitHub Pages 選填，例如 http://localhost:3080）</label>
+          <div class="input-row">
+            <input type="url" id="tdxProxyInput" class="text-input" placeholder="http://localhost:3080">
+            <button type="button" id="btnApplyTdxProxy" class="secondary-btn">套用並連線</button>
+          </div>
+          <p id="tdxProxyMsg" class="error-text hidden" role="status"></p>
+        </div>
       </section>
 
       <section class="dialog-section">
